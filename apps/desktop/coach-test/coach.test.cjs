@@ -1,0 +1,38 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const lib = name => import('../public/coach/' + name + '.mjs');
+const t = Date.parse('2026-12-17T21:00Z');
+test('encrypted restart, rating correction, independent confidence, skip and expiry', async () => {
+  const c = await lib('core'), v = await lib('vault');
+  const s = c.blank('America/Chicago');
+  c.begin(s,t,60,'block','evidence',60);
+  c.finish(s,t+1,35,[4,2,4,1]);
+  const key = await v.derive('synthetic test passphrase');
+  const rec = await v.seal(key,s,1);
+  const saved = await v.decode(await v.derive('synthetic test passphrase',rec.salt),rec);
+  assert.deepEqual(saved,s);
+  const plan = () => c.recommend(saved,'2026-12-18',60,t+86400000);
+  assert.equal(plan().minutes,35);
+  c.checkOut(saved,[1,3,3,5],t);
+  assert.equal(plan().minutes,10);
+  c.checkOut(saved,[4,3,3,1],t);
+  assert.equal(plan().minutes,60);
+  assert.match(plan().cue,/short/);
+  c.clean(saved,t+49*3600000);
+  assert.equal(saved.ratings,null);
+  c.checkOut(saved,[null,null,null,null],t);
+  assert.equal(saved.sessions[0].actual,35);
+  assert.equal(saved.ratings,null);
+  assert.equal(v.matches(rec,await v.seal(key,s,1)),false);
+  await assert.rejects(v.decode(key,{...rec,rev:2}));
+  await assert.rejects(v.decode(await v.derive('synthetic wrong pass',rec.salt),rec));
+});
+test('no unattended credit or duplicate completion',async()=>{
+  const c=await lib('core'), s=c.blank('UTC');
+  assert.throws(()=>c.begin(s,t,20,'a','evidence',10));
+  c.begin(s,t,10,'a','evidence',10);
+  assert.throws(()=>c.begin(s,t,10,'a','evidence',10));
+  assert.equal(s.sessions.length,0);
+  c.finish(s,t,0,[null,null,null,null]);
+  assert.throws(()=>c.finish(s,t,0,[]));
+});
