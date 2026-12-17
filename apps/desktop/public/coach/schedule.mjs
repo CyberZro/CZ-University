@@ -57,7 +57,7 @@ export function calendarText(plan,rows,now) {
 export function downloadCalendar(plan,rows,now) {
   const content=calendarText(plan,rows,now);
   const url=URL.createObjectURL(new Blob([content],{type:'text/calendar;charset=utf-8'}));
-  const a=document.createElement('a');
+  const a=globalThis.document.createElement('a');
   a.href=url;
   a.download='study-windows.ics';
   a.click();

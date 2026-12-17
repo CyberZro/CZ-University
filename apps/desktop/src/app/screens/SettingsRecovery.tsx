@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { isCZError } from '../../ipc/client';
 import type { BackupView, ExportFormat, IntegrityResult } from '../../ipc/operations';
 import { DATA_DOMAINS, type CZError, type DataDomain } from '../../ipc/types';
@@ -192,6 +193,10 @@ export function SettingsRecovery() {
             note="A backup is a snapshot of the database with a copy of the attached files. It counts only after you verify it and test a restore into a disposable copy."
           >
             <div className="stack-sm">
+              <p>
+                Course backups and exports exclude private study. <Link to="/study">Open private study backups</Link> and use Privacy to save an encrypted copy.
+                Course snapshots require an encrypted drive. Older copies can contain records you deleted later.
+              </p>
               <div className="row">
                 <button
                   type="button"

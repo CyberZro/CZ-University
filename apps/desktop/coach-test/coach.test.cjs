@@ -171,9 +171,9 @@ test('model off, local inference, refused invented output and strictly selected 
   assert.equal(m.explain(s,'authority','syntheticid',[]).id,'authority');
 });
 
-test('two subjects have complete banks, distinct original prompts and repeatable selection',async()=>{
+test('four subjects have complete banks, distinct original prompts and repeatable selection',async()=>{
   const b=await lib('bank'), l=await lib('library'), f=await lib('plan');
-  assert.equal(b.topics().length,8);
+  assert.equal(b.topics().length,16);
   const keys=new Set();
   for (const t of b.topics()) {
     assert.equal(l.challenges[t.id].length,2);
@@ -184,7 +184,7 @@ test('two subjects have complete banks, distinct original prompts and repeatable
       keys.add(item[0]);
     }
   }
-  assert.equal(keys.size,48);
+  assert.equal(keys.size,96);
   assert.deepEqual(f.diagnostic('data',77),f.diagnostic('data',77));
   assert.notDeepEqual(f.diagnostic('data',77),f.diagnostic('data',78));
 });

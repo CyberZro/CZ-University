@@ -3,6 +3,7 @@ import { build, diagnostic, days, horizons } from './plan.mjs';
 import { tracks, topic, shuffle } from './bank.mjs';
 import { h,p,section,title,btn,row,field,input,select,ratings } from './ui.mjs';
 
+import { milestones } from './path.mjs';
 import { conflicts } from './schedule.mjs';
 
 function schedule(s,day,save,readCalendar) {
@@ -16,7 +17,9 @@ function schedule(s,day,save,readCalendar) {
   const time = input('time',old?.time ?? '18:00');
   const boxes = days.map((name,i)=>input('checkbox',i,{checked:(old?.weekdays ?? [1,2,3,4,5]).includes(i)}));
   const connected=input('checkbox','calendar',{checked:!!old?.connected});
-  return section(title('What will you be able to demonstrate?'),field('Practice subject',track),field('Your outcome',goal),
+  return section(title('What will you be able to demonstrate?'),
+    p('Choose your schedule, try 12 short questions, then review your plan. Four optional ratings help set your first day’s pace.'),
+    field('Practice subject',track),field('Your outcome',goal),
     h('div',{class:'grid'},field('Length',length),field('Start date',start),field('IANA time zone',zone)),
     h('fieldset',{},h('legend',{},'Available days'),row(boxes.map((b,i)=>h('label',{class:'row'},b,days[i])))),
     row(field('Start time',time),field('Minutes per day',minutes)),
@@ -53,16 +56,25 @@ export function setup(s,now,day,save,readCalendar) {
   }
   const plan = build(options,answers), r = ratings();
   const first = plan.tasks[0];
+  const style=select([['supportive','Supportive'],['quiet','Quiet'],['direct','Direct']],s.style??'supportive');
+  const mute=input('checkbox','mute',{checked:!!s.muted});
+  const offers=input('checkbox','optional',{checked:false});
   return [section(title(plan.goal),p(plan.start+' through '+plus(plan.end,-1)+' · '+plan.time+' '+s.zone),
     p(plan.tasks.length+' blocks · '+plan.reserve.length+' held in reserve · '+(plan.capacity/60).toFixed(1)+' hours'),
     options.connected && p(options.exclusions.length+' windows excluded for course commitments. Rechecked before acceptance.'),
     p('This personal track covers four topics. The full 480-hour program would need '+(plan.shortfall/60).toFixed(1)+' additional hours at this availability.'),
     plan.order.map(o=>p(topic(o.id).title+' · '+o.correct+' correct from '+o.known+' attempts · '+o.unsure+' unsure · '+o.missing+' skipped. '+o.move+'.')),
+    h('details',{},h('summary',{},milestones(plan)[0].name+' · project checkpoints'),milestones(plan).map(m=>p(m.by+' · '+m.action))),
     title('First five blocks'),plan.tasks.slice(0,5).map(x=>p(x.id+' · '+topic(x.topic).title+' · '+x.minutes+' min')),
     p('First block on '+first.id+'. Later practice will return to gaps. Your original commitments stay visible.'),edit),
-    section(r.view,btn('Accept my plan',()=>save((d,n)=>{
+    section(r.view,field('Coaching style',style),h('label',{class:'row'},mute,'Mute in-app reminders'),
+      h('label',{class:'row'},offers,'Offer surprise checks at block start · up to two a day'),
+      btn('Accept my plan',()=>save((d,n)=>{
       if(plan.start < civil(n,d.zone).day) throw Error('The start date passed. Edit the schedule first.');
       d.plan = plan; d.baseline = {answers,seed,accepted:n}; delete d.setup;
+      d.style=style.value;
+      d.muted=!!mute.checked;
+      d.surprises=!!offers.checked;
       checkOut(d,r.read(),n,true);
     }),true))];
 }

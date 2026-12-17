@@ -38,11 +38,12 @@ export function Component() {
     surface.append(main, alert);
     root.replaceChildren(css, surface);
 
+    const isStopped = () => stopped;
     const calendar: CalendarReader = async (from, to) => {
       if (stopped || !Number.isSafeInteger(from) || !Number.isSafeInteger(to) ||
           from < 0 || to <= from || to - from > 370 * 86400000) throw new Error('Invalid calendar range.');
       const result = await client.invoke('calendar.list', { from, to });
-      if (isCZError(result) || stopped) throw new Error('Calendar unavailable.');
+      if (isCZError(result) || isStopped()) throw new Error('Calendar unavailable.');
       return result.result.events.map(({ start, end }) => ({ start, end }));
     };
     async function load() {

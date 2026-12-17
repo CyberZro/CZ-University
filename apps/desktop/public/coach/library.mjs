@@ -1,3 +1,5 @@
+import { newChallenges } from './subjects.mjs';
+
 export const literacy = [
   {
     id:'rates', title:'Compare rates fairly',
@@ -53,6 +55,7 @@ export const literacy = [
   }
 ];
 export const challenges = {
+  ...newChallenges,
   evidence:[
     ["Delivery is recorded at 14:10 UTC. A workstation running three minutes fast records an attachment opening at 14:11. Write a two-sentence timeline.","Normalize to 14:08, preserve both recorded times, flag the contradiction and request a message-to-file link."],
     ["A download request is logged, its response missing and the network sensor offline. Draft a finding.","Separate request from success. Name the visibility gap and an independent bytes-transferred record."]

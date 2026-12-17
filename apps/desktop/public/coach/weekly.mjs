@@ -1,5 +1,6 @@
 import { plus, civil } from './core.mjs';
 import { ledger, expired } from './calendar.mjs';
+import { projectView, trace } from './path.mjs';
 import { challenges } from './library.mjs';
 import { topic, tracks } from './bank.mjs';
 import { h, p, btn, row, field, title, section, input, select } from './ui.mjs';
@@ -90,6 +91,7 @@ export function archive(s) {
   delete s.setup;
   delete s.baseline;
   delete s.notes;
+  delete s.projects;
   delete s.model;
   delete s.surprises;
   Object.assign(s,{archives:history,plan:null,current:null,sessions:[],ratings:null,
@@ -99,6 +101,7 @@ export function weekly(s,now,day,save) {
   if (s.challenge) return promptView(s,save);
   const past=(s.archives??[]).map(old=>h('details',{},h('summary',{},old.plan.start+' · '+old.plan.goal),
     p(tracks[old.plan.track].name+' · '+old.sessions.reduce((n,x)=>n+x.actual,0)+' min'),
+    Object.values(old.projects??{}).map(project=>p(project.body)),
     ledger(old).map(x=>p(x.id+' → '+x.date+' · '+x.status+' · '+x.done+' min')),entries(work(old))));
   if (!s.plan) return [p('Set up your new plan in Today.'),...past];
   const w=summary(s,day,now), items=opportunities(s,now);
@@ -119,6 +122,7 @@ export function weekly(s,now,day,save) {
     p(w.confidentMiss ? 'Revisit the reasoning behind your highest-confidence error in Review.' :
       w.open ? 'Reconcile one open window before changing the size of your plan.' : 'Try explaining one decision without notes.'),
     row(field('Coaching style',style),btn('Apply style',()=>save(d=>{d.style=style.value;})))),
+    trace(s),projectView(s,day,save),
     section(title('Apply it at work'),p('Two cases per topic. Each unlocks at least 24 hours after a separate completed practice block of five minutes or more and the previous case submission. These self-checks cannot certify job readiness.'),
       !items.length && p('Complete a new block in Today to prepare another check.'),
       items.map(x=>p(topic(x.id).title+' · ',x.eligible && !s.current ?

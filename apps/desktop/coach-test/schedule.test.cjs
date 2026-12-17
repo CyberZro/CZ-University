@@ -1,5 +1,5 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
+const test = process.getBuiltinModule('node:test');
+const assert = process.getBuiltinModule('node:assert/strict');
 const schedule = import('../public/coach/schedule.mjs');
 const plan = import('../public/coach/plan.mjs');
 const base = {track:'incident',goal:'keep this private',start:'2026-03-07',length:30,

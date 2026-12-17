@@ -6,6 +6,8 @@ export const horizons = [30,60,90,180,365];
 export const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 export function endpoint(start,n) {
   if (!horizons.includes(n)) throw Error('Choose a listed duration.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start<'1000-01-01' || start>'9998-12-31')
+    throw Error('Choose a four-digit start year from 1000 through 9998.');
   plus(start,0);
   if (n !== 365) return plus(start,n);
   const anniversary = (Number(start.slice(0,4))+1) + start.slice(4);
