@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import '../theme/screens/calendar.css';
 import { useState } from 'react';
 import { isCZError, type InvokeResult } from '../../ipc/client';
@@ -251,6 +252,7 @@ export function CalendarScreen() {
           </button>
         }
       />
+      <Link className="button-link" to="/study">Open private study coach</Link>
       {today.error !== null ? <ErrorDisplay error={today.error} onRetry={today.reload} /> : null}
       {events.error !== null ? <ErrorDisplay error={events.error} onRetry={events.reload} /> : null}
       {eventError !== null ? <ErrorDisplay error={eventError} /> : null}

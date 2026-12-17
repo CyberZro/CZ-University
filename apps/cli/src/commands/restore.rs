@@ -150,6 +150,7 @@ pub fn run(boot: &BootOptions, args: &RestoreArgs) -> Result<Value, CliError> {
     }
     Ok(json!({
         "restored": true,
+        "privacy_review": "Check for later erasures before use. Missing or unreadable live ledgers cannot protect against rollback.",
         "backup_id": plan.backup_id,
         "snapshot": text(&plan.snapshot),
         "snapshot_sha256": report.snapshot_sha256,
@@ -368,6 +369,7 @@ fn plan_value(plan: &Plan, actual_sha256: &str) -> Value {
     json!({
         "restore": "PLAN",
         "confirmed": false,
+        "privacy_review": "Confirm this backup preserves all erasures. A missing or unreadable live ledger cannot be compared.",
         "changed": false,
         "source": plan.source,
         "backup_id": plan.backup_id,

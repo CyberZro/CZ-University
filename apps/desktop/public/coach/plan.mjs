@@ -6,6 +6,8 @@ export const horizons = [30,60,90,180,365];
 export const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 export function endpoint(start,n) {
   if (!horizons.includes(n)) throw Error('Choose a listed duration.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start<'1000-01-01' || start>'9998-12-31')
+    throw Error('Choose a four-digit start year from 1000 through 9998.');
   plus(start,0);
   if (n !== 365) return plus(start,n);
   const anniversary = (Number(start.slice(0,4))+1) + start.slice(4);
@@ -36,9 +38,9 @@ export function build(options,answers) {
   const order = placement(track,answers);
   const dates = [];
   for (let day=start;day<end;day=plus(day,1)) {
-    if (weekdays.includes(new Date(day+'T12:00Z').getUTCDay())) dates.push(day);
+    if (!options.exclusions?.includes(day) && weekdays.includes(new Date(day+'T12:00Z').getUTCDay())) dates.push(day);
   }
-  if (!dates.length) throw Error('Select at least one available weekday.');
+  if (!dates.length) throw Error('No available days. Check weekdays, conflicts and time.');
   const reserve = [], tasks = [];
   // Reserve whole windows to leave room for consent-based recovery.
   for (const [i,day] of dates.entries()) {

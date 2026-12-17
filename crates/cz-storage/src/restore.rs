@@ -165,6 +165,9 @@ pub fn restore_over_live(
 
     // (4) Exclusive access to the live database, held until the swap is done.
     let lock = lock_live(&live)?;
+    if let Some(conn) = &lock {
+        preserve_erasures(conn, &temp.path)?;
+    }
 
     // (5) Checkpoint, quarantine, swap.
     let quarantined = swap(&live, temp, quarantine_dir, options.now, lock)?;
@@ -424,6 +427,72 @@ fn verify_copy(copy: &Path) -> StorageResult<(u32, u64)> {
         ]));
     }
     Ok((schema_version, chain.rows))
+}
+
+/// Refuse rollback across an erasure while the live ledger is still readable.
+/// Compare identity and time rather than a count or a digest of private content.
+/// The caller holds the live lock and has verified the temporary copy's schema.
+fn preserve_erasures(live: &Connection, copy: &Path) -> StorageResult<()> {
+    live.pragma_update(None, "trusted_schema", false)?;
+    let mut ledger = live.prepare(
+        "SELECT id, deletion_request_id, table_name, row_id, erased_at FROM deletion_tombstones",
+    )?;
+    let mut rows = ledger.query([])?;
+    let candidate = Connection::open_with_flags(
+        copy,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    candidate.pragma_update(None, "trusted_schema", false)?;
+    let mut matched = candidate.prepare(
+        "SELECT EXISTS (SELECT 1 FROM deletion_tombstones
+         WHERE id=?1 AND deletion_request_id=?2 AND table_name=?3 AND row_id=?4 AND erased_at=?5)",
+    )?;
+    while let Some(row) = rows.next()? {
+        let table: String = row.get(2)?;
+        let id: String = row.get(3)?;
+        let present: bool = matched.query_row(
+            rusqlite::params![
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                table,
+                id,
+                row.get::<_, i64>(4)?
+            ],
+            |r| r.get(0),
+        )?;
+        if !present || !redaction_present(&candidate, &table, &id)? {
+            return Err(StorageError::Verification(vec![
+                "snapshot does not preserve a live erasure; choose a newer verified backup"
+                    .to_string(),
+            ]));
+        }
+    }
+    Ok(())
+}
+
+fn redaction_present(conn: &Connection, table: &str, id: &str) -> StorageResult<bool> {
+    let check = match table {
+        "notes" => {
+            "SELECT EXISTS (SELECT 1 FROM notes
+             WHERE id=?1 AND erased=1 AND body_markdown='' AND title='[REDACTED]')"
+        }
+        "note_versions" => {
+            "SELECT EXISTS (SELECT 1 FROM note_versions
+             WHERE id=?1 AND erased=1 AND body_markdown='' AND title='[REDACTED]')"
+        }
+        "attachments" => {
+            "SELECT EXISTS (SELECT 1 FROM attachments
+             WHERE id=?1 AND erased=1 AND storage_ref=''
+             AND original_filename='[REDACTED]')"
+        }
+        "opt_in_reflections" => {
+            "SELECT EXISTS (SELECT 1 FROM opt_in_reflections
+             WHERE id=?1 AND erased=1 AND body=''
+             AND energy_level IS NULL AND focus_level IS NULL)"
+        }
+        _ => return Ok(false),
+    };
+    Ok(conn.query_row(check, [id], |r| r.get(0))?)
 }
 
 /// A file shorter than `page_size * page_count` lost its tail. `integrity_check`
@@ -959,6 +1028,47 @@ mod tests {
                 name.starts_with("cz.sqlite.")
             })
             .unwrap()
+    }
+
+    #[test]
+    fn an_erasure_flag_alone_is_insufficient() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE notes (id TEXT, title TEXT, body_markdown TEXT, erased INTEGER);
+             INSERT INTO notes VALUES ('n1', '[REDACTED]', 'residual text', 1);",
+        )
+        .unwrap();
+        assert!(!redaction_present(&conn, "notes", "n1").unwrap());
+        assert!(!redaction_present(&conn, "unknown", "n1").unwrap());
+        conn.execute("UPDATE notes SET body_markdown=''", [])
+            .unwrap();
+        assert!(redaction_present(&conn, "notes", "n1").unwrap());
+        assert!(!redaction_present(&conn, "notes", "missing").unwrap());
+    }
+
+    #[test]
+    fn a_snapshot_missing_a_live_tombstone_is_refused_before_the_swap() {
+        let f = Fixture::new();
+        let db = open(&f.live);
+        db.conn()
+            .execute_batch(
+                "INSERT INTO deletion_requests
+                 (id, subject_kind, subject_id, requested_by, requested_at, state, created_at, updated_at)
+                 VALUES ('d1', 'NOTE', 'n1', 'operator', 1, 'EXECUTED', 1, 2);
+                 INSERT INTO deletion_tombstones
+                 (id, deletion_request_id, table_name, row_id, content_sha256_before, erased_at)
+                 VALUES ('t1', 'd1', 'notes', 'n1', lower(hex(zeroblob(32))), 2);",
+            )
+            .unwrap();
+        drop(db);
+        let before = keys(&f.live);
+        assert!(matches!(
+            f.restore(&opts()),
+            Err(StorageError::Verification(_))
+        ));
+        assert_eq!(keys(&f.live), before);
+        assert!(!f.quarantine().exists());
+        f.assert_no_temp();
     }
 
     #[test]

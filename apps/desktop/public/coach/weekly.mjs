@@ -1,5 +1,6 @@
 import { plus, civil } from './core.mjs';
-import { ledger } from './calendar.mjs';
+import { ledger, expired } from './calendar.mjs';
+import { projectView, trace } from './path.mjs';
 import { challenges } from './library.mjs';
 import { topic, tracks } from './bank.mjs';
 import { h, p, btn, row, field, title, section, input, select } from './ui.mjs';
@@ -47,7 +48,8 @@ export function summary(s,day,now) {
   return {
     since, original:week.length, onTime:week.filter(x=>x.status==='Original day').length,
     recovered:week.filter(x=>x.status==='Recovered').length,
-    open:week.filter(x=>x.remaining>0).length,
+    skipped:week.filter(x=>x.status==='Skipped').length,
+    open:week.filter(x=>x.remaining>0 && x.status!=='Skipped' && expired(s,x,now)).length,
     moved:(s.moves??[]).filter(m=>inside(civil(m.at,s.zone).day) && m.accepted).length,
     declined:(s.moves??[]).filter(m=>inside(civil(m.at,s.zone).day) && !m.accepted).length,
     correct:attempts.filter(a=>a.correct).length, n:attempts.length, predicted:predicted.length,
@@ -85,20 +87,28 @@ export function archive(s) {
   delete old.notes;
   delete old.ratings;
   const history=[...(archives??[]),old];
-  for (const k of Object.keys(s)) if (!['schema','zone','style','muted'].includes(k)) delete s[k];
-  Object.assign(s,{archives:history,plan:null,current:null,sessions:[],ratings:null});
+  // Preserve preferences. Explicitly clear plan-scoped records and drop all consent.
+  delete s.setup;
+  delete s.baseline;
+  delete s.notes;
+  delete s.projects;
+  delete s.model;
+  delete s.surprises;
+  Object.assign(s,{archives:history,plan:null,current:null,sessions:[],ratings:null,
+    moves:[],skips:[],blocked:[],draws:[],drills:[],quiz:null,challenge:null,portfolio:[]});
 }
 export function weekly(s,now,day,save) {
   if (s.challenge) return promptView(s,save);
   const past=(s.archives??[]).map(old=>h('details',{},h('summary',{},old.plan.start+' · '+old.plan.goal),
     p(tracks[old.plan.track].name+' · '+old.sessions.reduce((n,x)=>n+x.actual,0)+' min'),
+    Object.values(old.projects??{}).map(project=>p(project.body)),
     ledger(old).map(x=>p(x.id+' → '+x.date+' · '+x.status+' · '+x.done+' min')),entries(work(old))));
   if (!s.plan) return [p('Set up your new plan in Today.'),...past];
   const w=summary(s,day,now), items=opportunities(s,now);
   const style=select([['quiet','Quiet'],['supportive','Supportive'],['direct','Direct']],s.style??'supportive');
   const confirmation=input('text','',{autocomplete:'off'});
   return [section(h('small',{},w.since+' — '+day),title('Your last seven days'),
-    p('Original dates · '+w.onTime+' on time out of '+w.original+' scheduled, including today. '+w.recovered+' recovered by the revised date. '+w.open+' balances open.'),
+    p('Original dates · '+w.onTime+' on time out of '+w.original+' scheduled, including today. '+w.recovered+' recovered by the revised date. '+w.skipped+' skipped. '+w.open+' overdue.'),
     h('progress',{value:w.onTime,max:Math.max(1,w.original),'aria-label':'Blocks completed on their original day'}),
     p('Recovery choices · '+w.moved+' accepted, '+w.declined+' declined.'),
     p('First unaided recall · '+w.correct+' correct in '+w.n+' attempts. '+w.confidentMiss+' confident misses from '+w.predicted+' predictions.'),
@@ -112,6 +122,7 @@ export function weekly(s,now,day,save) {
     p(w.confidentMiss ? 'Revisit the reasoning behind your highest-confidence error in Review.' :
       w.open ? 'Reconcile one open window before changing the size of your plan.' : 'Try explaining one decision without notes.'),
     row(field('Coaching style',style),btn('Apply style',()=>save(d=>{d.style=style.value;})))),
+    trace(s),projectView(s,day,save),
     section(title('Apply it at work'),p('Two cases per topic. Each unlocks at least 24 hours after a separate completed practice block of five minutes or more and the previous case submission. These self-checks cannot certify job readiness.'),
       !items.length && p('Complete a new block in Today to prepare another check.'),
       items.map(x=>p(topic(x.id).title+' · ',x.eligible && !s.current ?

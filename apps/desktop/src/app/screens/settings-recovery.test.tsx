@@ -108,6 +108,8 @@ describe('Settings/Recovery backups', () => {
     renderWithIpc(<SettingsRecovery />);
     const backups = screen.getByRole('region', { name: 'Backups' });
     expect(await within(backups).findByText('No backups yet')).toBeInTheDocument();
+    expect(within(backups).getByRole('link', { name: 'Open private study backups' })).toHaveAttribute('href', '/study');
+    expect(backups).toHaveTextContent('Course backups and exports exclude private study.');
     expect(backups).toHaveTextContent('No backup is recorded. Create one before you change anything you cannot redo.');
     expect(await within(backups).findByText('No backup has been verified and restore-tested yet.')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Backups' })).toBeNull();

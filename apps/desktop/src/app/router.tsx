@@ -35,6 +35,9 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     element: <Shell />,
-    children: SCREENS.map((s): RouteObject => (s.path === '/' ? { index: true, lazy: s.load } : { path: s.path.slice(1), lazy: s.load })),
+    children: [
+      ...SCREENS.map((s): RouteObject => (s.path === '/' ? { index: true, lazy: s.load } : { path: s.path.slice(1), lazy: s.load })),
+      { path: 'study', lazy: () => import('./screens/StudyCoach') },
+    ],
   },
 ];

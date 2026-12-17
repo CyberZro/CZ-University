@@ -1,3 +1,5 @@
+import { generativePanel } from './generative.mjs';
+import { teachBack, previewNote } from './teach.mjs';
 import { topic } from './bank.mjs';
 import { h,p,section,title,btn,field,row,select } from './ui.mjs';
 
@@ -67,10 +69,11 @@ export function tutor(s,now,day,save) {
     const text=h('textarea',{maxlength:800},s.notes?.[id]??'');
     return h('details',{},h('summary',{},topic(id).title),p(topic(id).lesson),
       field('Personal note · avoid sensitive or client information',text),
+      previewNote(text),
       btn('Save this note',()=>save(d=>{
         d.notes??={};
         d.notes[id]=text.value.trim().slice(0,800);
-      })),s.notes?.[id] && btn('Erase note',()=>save(d=>{delete d.notes[id];})));
+      })),s.notes?.[id] && btn('Erase note',()=>save(d=>{d.notes=Object.fromEntries(Object.entries(d.notes).filter(([key])=>key!==id));})));
   });
   function show() {
     const selected=boxes.filter(x=>x.box.checked).map(x=>x.id);
@@ -87,7 +90,8 @@ export function tutor(s,now,day,save) {
       r.repair && h('small',{},r.repairSource),
       r.note && p('Your selected note · unverified\n'+r.note),
       field('Your turn to teach. Explain the distinction without copying.',reply),
-      btn('Check my explanation',check),feedback));
+      btn('Check my explanation',check),feedback,
+      teachBack(topic(r.id),s.baseline.seed),generativePanel(topic(r.id))));
   }
   return [
     section(title('Study with Mentor'),p('This optional statistical model matches your question to one of four local lessons. It cannot generate new facts or change your plan. Queries and teach-backs stay on this screen.'),

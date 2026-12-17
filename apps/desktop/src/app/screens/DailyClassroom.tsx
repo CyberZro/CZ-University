@@ -67,6 +67,7 @@ export function DailyClassroom() {
           </Link>
         }
       />
+      <Link className="button-link" to="/study">Open private study coach</Link>
       {today.error !== null ? <ErrorDisplay error={today.error} onRetry={today.reload} /> : null}
       {plan.error !== null && !notSetUp ? <ErrorDisplay error={plan.error} onRetry={plan.reload} /> : null}
       {sessions.error !== null ? <ErrorDisplay error={sessions.error} onRetry={sessions.reload} /> : null}
