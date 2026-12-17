@@ -1,5 +1,5 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
+const test = process.getBuiltinModule('node:test');
+const assert = process.getBuiltinModule('node:assert/strict');
 const lib = name => import('../public/coach/' + name + '.mjs');
 const t = Date.parse('2026-12-17T21:00Z');
 test('encrypted restart, rating correction, independent confidence, skip and expiry', async () => {
@@ -241,4 +241,46 @@ test('compare-and-swap rejects stale, missing and independently reset vault reco
   assert.equal(v.matches(a,structuredClone(a)),true);
   assert.equal(v.matches(a,{...a,rev:2}),false);
   assert.equal(v.matches(a,{...a,salt:[2]}),false);
+});
+
+test('a canceled block cannot erase yesterday’s check-in or create progress',async()=>{
+  const c=await lib('core'),s=await pilot();
+  c.checkOut(s,[1,2,3,4],t-86400000);
+  const prior=structuredClone(s.ratings);
+  c.finish(s,t,0,[null,null,null,null]);
+  assert.deepEqual(s.ratings,prior);
+  assert.equal(s.sessions.reduce((n,x)=>n+x.actual,0),0);
+  assert.equal(s.current,null);
+});
+test('review budget reserves five lesson minutes, even in a short window',async()=>{
+  const f=await lib('practice'),s=await pilot();
+  s.surprises=true;
+  for (const minutes of [5,6,7]) {
+    s.current.minutes=minutes;
+    assert.equal(f.allowed(s,t),false);
+    f.draw(s,t);
+    assert.ok(!s.quiz);
+  }
+  s.current.minutes=8;
+  f.draw(s,t);
+  assert.ok(f.live(s));
+  assert.equal(f.budget(s,options.start),0);
+});
+test('skip and upcoming time are distinct from overdue balances',async()=>{
+  const w=await lib('weekly'),c=await lib('calendar'),s=await pilot();
+  s.current=null;
+  const next=t+86400000;
+  c.reconcile(s,options.start,0,next);
+  const progress=w.summary(s,'2026-12-18',next);
+  assert.equal(progress.original,2);
+  assert.equal(progress.skipped,1);
+  assert.equal(progress.open,0);
+});
+test('a new plan cannot reclassify an exposed case as independent',async()=>{
+  const f=await lib('practice'),s=await pilot();
+  s.archives=[{draws:[3,4,5].map(variant=>({id:'evidence',variant,started:true}))}];
+  f.draw(s,t);
+  f.answer(s,t,0,95);
+  assert.equal(s.drills[0].repeat,true);
+  assert.equal(s.drills[0].independent,false);
 });

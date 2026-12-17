@@ -1,7 +1,7 @@
 // Synthetic UI and storage ports. Exercise the real application event handlers,
 // serialization and WebCrypto. This is not a browser or WebKit compatibility test.
-const test = require('node:test');
-const assert = require('node:assert/strict');
+const test = process.getBuiltinModule('node:test');
+const assert = process.getBuiltinModule('node:assert/strict');
 class Element {
   constructor(tag) {
     this.tag=tag; this.attrs={}; this.handlers={}; this.children=[];
@@ -19,7 +19,7 @@ class Element {
   get valueAsNumber() { return this.value===''?NaN:Number(this.value); }
   addEventListener(k,action) { this.handlers[k]=action; }
   replaceChildren(...args) { this.children=[]; this.append(...args); }
-  focus() {}
+  focus() { this.focused=true; }
   get text() { return this.children.map(x=>x instanceof Element?x.text:String(x)).join(' '); }
   list(tag) {
     return [...(this.tag===tag?[this]:[]), ...this.children.flatMap(x=>x instanceof Element?x.list(tag):[])];
@@ -28,11 +28,12 @@ class Element {
 test('synthetic app journey, encrypted relaunch, session repair, second subject and delete',async t=>{
   let disk, reloaded=0;
   const root=new Element('main'), error=new Element('p');
-  globalThis.document={getElementById:id=>id==='app'?root:error,createElement:tag=>new Element(tag),addEventListener(){}};
+  globalThis.document={getElementById:id=>id==='app'?root:error,createElement:tag=>new Element(tag),addEventListener(event,listener){ this[event]=listener; }};
   globalThis.location={reload(){reloaded++;}};
-  globalThis.addEventListener=()=>{};
+  const events = new Map();
+  globalThis.addEventListener=(event,handler)=>events.set(event,handler);
   globalThis.indexedDB={open(){
-    const req={result:{close(){},transaction(){
+    const req={result:{close(){ this.closed=true; },transaction(){
       const tx={objectStore(){return {
         get(){
           const read={result:structuredClone(disk)};

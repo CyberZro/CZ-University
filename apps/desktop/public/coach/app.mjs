@@ -1,6 +1,6 @@
 import { blank, begin, checkOut, clean, civil, finish, recommend } from './core.mjs';
 import { vault, derive, decode, seal } from './vault.mjs';
-import { h, p, section, row, field, input, title, btn, ratings } from './ui.mjs';
+import { h, p, section, field, input, title, btn, ratings } from './ui.mjs';
 
 import { setup } from './setup.mjs';
 import { todayTask } from './plan.mjs';
@@ -29,7 +29,7 @@ globalThis.addEventListener('pageshow',event=>{ if (event.persisted) lock(); });
 globalThis.document.addEventListener('visibilitychange',()=>{
   if (globalThis.document.hidden || !state || leaving || busy) return;
   if (state.ratings && Date.now()-state.ratings.at>48*3600000) {
-    save(()=>{});
+    save(clean);
   }
 });
 
@@ -55,8 +55,9 @@ async function commit(draft) {
 function save(change, dest = page) {
   return run(async () => {
     const draft = structuredClone(state);
-    clean(draft,Date.now());
-    change(draft,Date.now());
+    const now=Date.now();
+    if (change !== clean) clean(draft,now);
+    change(draft,now);
     await commit(draft);
     go(dest);
   });
@@ -150,7 +151,7 @@ function go(dest) {
   page = dest;
   const now = Date.now(), day = civil(now,state.zone).day;
   if (state.ratings && now-state.ratings.at>48*3600000 && !busy) {
-    save(()=>{},dest);
+    save(clean,dest);
     return;
   }
   const pages = state.challenge ? { Weekly:weekly } :

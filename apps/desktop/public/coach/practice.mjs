@@ -19,13 +19,16 @@ export function budget(s,day) {
   const c = s.current;
   if (!c || c.day!==day) return 0;
   const spent = (s.draws??[]).filter(x=>x.day===day && x.started);
-  return Math.max(0,Math.min(15-3*spent.length,c.minutes-3*spent.filter(x=>x.session===c.id).length));
+  const earlier = (s.archives??[]).reduce((n,a)=>n+(a.draws??[]).filter(x=>x.day===day && x.started).length,0);
+  const room = c.minutes - 5 - 3*spent.filter(x=>x.session===c.id).length;
+  return Math.max(0,3*Math.floor(Math.min(15-3*(spent.length+earlier),room)/3));
 }
 export function allowed(s,now) {
   const {day,time} = civil(now,s.zone);
-  const all = s.draws ?? [];
+  const current = s.draws ?? [];
+  const all = [...(s.archives??[]).flatMap(a=>a.draws??[]), ...current];
   return !!(s.surprises && !s.protected && !s.quiz && time>='08:00' && time<'20:00' &&
-    budget(s,day)>=3 && !all.some(x=>x.session===s.current.id && x.optional) &&
+    budget(s,day)>=3 && !current.some(x=>x.session===s.current.id && x.optional) &&
     all.filter(x=>x.day===day && x.optional).length<2 &&
     (!all.length || now-all.at(-1).at>=1200000));
 }
@@ -37,7 +40,8 @@ export function draw(s,now,optional=false) {
   const seed = s.baseline.seed + (s.draws?.length ?? 0)*7919;
   const intent = optional ? shuffle(due.filter(x=>x.priority===Math.min(...due.map(v=>v.priority))),seed)[0] : due[0];
   const id = intent.id;
-  const seen = (s.draws??[]).filter(x=>x.id===id && x.started);
+  const seen = [...(s.archives??[]).flatMap(a=>a.draws??[]), ...(s.draws??[])]
+    .filter(x=>x.id===id && x.started);
   const order = shuffle(topic(id).items.map((_,i)=>i).slice(3),seed);
   const variant = order.find(i=>!seen.some(x=>x.variant===i)) ?? order.find(i=>i!==seen.at(-1).variant);
   const q = {session:s.current.id, id, variant, seed, optional, day, at:now, reason:intent.reason,

@@ -70,7 +70,7 @@ export function tutor(s,now,day,save) {
       btn('Save this note',()=>save(d=>{
         d.notes??={};
         d.notes[id]=text.value.trim().slice(0,800);
-      })),s.notes?.[id] && btn('Erase note',()=>save(d=>{delete d.notes[id];})));
+      })),s.notes?.[id] && btn('Erase note',()=>save(d=>{d.notes=Object.fromEntries(Object.entries(d.notes).filter(([key])=>key!==id));})));
   });
   function show() {
     const selected=boxes.filter(x=>x.box.checked).map(x=>x.id);

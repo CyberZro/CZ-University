@@ -48,7 +48,8 @@ export function finish(s, now, actual, values) {
   const c = s.current;
   if (!c || !Number.isInteger(actual) || actual < 0 || actual > c.minutes)
     throw Error('Confirm how many minutes you actually studied.');
-  checkOut(s, values, now);
+  // An abandoned block provides no new evidence about today's capacity.
+  if (actual>0) checkOut(s, values, now);
   s.sessions.push({ ...c, actual, closed: now, completedOn: civil(now,s.zone).day });
   s.current = null;
 }
