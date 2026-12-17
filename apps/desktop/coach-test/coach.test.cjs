@@ -65,3 +65,49 @@ test('placement preserves uncertainty, independently shuffles and keeps baseline
   assert.equal(f.todayTask({plan,sessions:[{task:options.start,actual:10}]},options.start).minutes,50);
   assert.equal(plan.tasks[0].minutes,60);
 });
+
+async function pilot() {
+  const core = await lib('core'), plan = await lib('plan');
+  const s=core.blank(options.zone);
+  s.plan=plan.build(options,{});
+  s.baseline={seed:77};
+  core.begin(s,t,60,options.start,'evidence',60);
+  return s;
+}
+test('wrong prediction resurfaces with a fresh example, help and dispute stay separate',async()=>{
+  const f=await lib('practice'), s=await pilot();
+  f.draw(s,t);
+  const first = f.live(s);
+  f.answer(s,t,1,95);
+  assert.throws(()=>f.answer(s,t,0,95));
+  assert.equal(s.drills[0].due,'2026-12-18');
+  s.quiz=null; s.surprises=true; s.current.id++; s.current.day='2026-12-18';
+  const next=t+86400000;
+  f.draw(s,next,true);
+  const second=f.live(s);
+  assert.equal(second.id,first.id);
+  assert.notEqual(second.variant,first.variant);
+  assert.equal(second.reason,'Confident miss');
+  second.started=true; second.hint=true;
+  f.answer(s,next,0,80);
+  assert.equal(s.drills[1].independent,false);
+  s.drills[1].disputed=true;
+  assert.ok(!f.queue(s,s.current.day).some(x=>x.id===first.id));
+});
+test('opt in, rest, quiet time, cooldown, budget and bounded deferrals',async()=>{
+  const f=await lib('practice'), s=await pilot();
+  f.draw(s,t,true); assert.ok(!s.quiz);
+  s.surprises=true;s.protected=true;assert.equal(f.allowed(s,t),false);
+  s.protected=false;assert.equal(f.allowed(s,Date.parse('2026-12-17T12:00Z')),false);
+  f.draw(s,t,true);f.defer(s,'Next session');
+  assert.equal(f.allowed(s,t+1800000),false);
+  s.current.id++;
+  assert.equal(f.allowed(s,t+1199000),false);
+  f.draw(s,t+1200000,true);f.defer(s,'Later today');
+  s.current.id++;
+  assert.equal(f.allowed(s,t+2400000),false);
+  for(let i=0;i<5;i++){ f.draw(s,t+2400000);f.defer(s,'Skip'); }
+  assert.equal(f.budget(s,options.start),0);
+  f.draw(s,t+2400001);assert.ok(!s.quiz);
+  assert.equal(f.queue(s,options.start).filter(x=>x.ready).length,4);
+});

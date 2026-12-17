@@ -6,6 +6,8 @@ import { setup } from './setup.mjs';
 import { todayTask } from './plan.mjs';
 import { topic } from './bank.mjs';
 
+import { draw, quizView, queue } from './practice.mjs';
+import * as ui from './ui.mjs';
 const app = document.getElementById('app');
 const error = document.getElementById('error');
 let state, record, keys, busy = false, page = 'Today';
@@ -61,7 +63,10 @@ function unlock() {
 function privacy(s) {
   const r = ratings(s.ratings?.values);
   const check = input('text','',{autocomplete:'off'});
-  return [section(title('Latest check-in'),p(s.ratings ? 'Saved for ' + s.ratings.day : 'No ratings retained.'),
+  return [section(title('Optional cases'),p('One offer at the start of an opted-in block. Maximum two per day, from 08:00 to 20:00. The clock follows '+s.zone+'.'),
+    btn(s.surprises?'Mute surprises':'Allow surprise checks',()=>save(d=>{d.surprises=!d.surprises;})),
+    btn(s.protected?'End protected time':'Protect an exam or a break',()=>save(d=>{d.protected=!d.protected;}))),
+    section(title('Latest check-in'),p(s.ratings ? 'Saved for ' + s.ratings.day : 'No ratings retained.'),
     r.view,btn('Update check-in',()=>save((d,n)=>checkOut(d,r.read(),n,true),'Today')),
     btn('Erase ratings',()=>save(d=>{ d.ratings = null; },'Today'))),
     section(title('Delete this practice profile'),p('Erases this local practice history, notes and calendar. Your official course is separate.'),
@@ -74,10 +79,12 @@ function classroom(s, now, day) {
   if (!s.plan) return setup(s,now,day,save);
   const c = s.current;
   if (c) {
+    if (s.quiz) return quizView(s,now,save,ui);
     const actual = input('number','',{min:0,max:c.minutes});
     const r = ratings();
     return [section(title(topic(c.topic).title),p(topic(c.topic).lesson),p(topic(c.topic).hint),
       p('Opened ' + c.day + ' · ' + c.minutes + ' min planned. Reconcile any breaks or restarts yourself.')),
+      quizView(s,now,save,ui),
       section(title('Close this session'),field('Minutes actually studied · enter 0 to cancel',actual),r.view,
         btn('Save and finish',()=>save((d,n)=>finish(d,n,actual.valueAsNumber,r.read())),true))];
   }
@@ -96,12 +103,25 @@ function classroom(s, now, day) {
     btn('Start studying',()=>save((d,n)=>{
       if (civil(n,d.zone).day !== day) throw Error('The date changed. Refresh Today.');
       begin(d,n,minutes.valueAsNumber,task.id,task.topic,task.minutes);
+      draw(d,n,true);
     }),true)),preview];
+}
+function history(s,now,day) {
+  if (!s.plan) return p('Set up a plan first.');
+  const attempts = s.drills ?? [];
+  return [section(title('Recall schedule'),p('Practice checks are separate from course exams. Each review uses three minutes of a 15-minute daily budget.'),
+    queue(s,day).map(x=>p(x.due+' · '+topic(x.id).title+' · '+x.reason))),
+    section(title('First answers and repeats'),!attempts.length && p('No cases answered yet.'),
+    attempts.map((a,i)=>h('details',{},h('summary',{},a.day+' · '+topic(a.id).title+' · '+
+      (a.disputed?'On hold':a.correct?'Correct':'Missed')),
+      p(topic(a.id).items[a.variant][0]),p(topic(a.id).items[a.variant][4]),
+      p((a.probability===null?'Prediction skipped':a.probability+'% predicted')+' · '+(a.hint?'Hint used':a.repeat?'Repeat':'Independent')),
+      a.disputed && btn('Restore original result',()=>save(d=>{d.drills[i].disputed=false;})))))];
 }
 function go(dest) {
   page = dest;
   const now = Date.now(), day = civil(now,state.zone).day;
-  const pages = { Today:classroom, Privacy:privacy };
+  const pages = { Today:classroom, Review:history, Privacy:privacy };
   const nav = h('nav',{'aria-label':'Personal study'},Object.keys(pages).map(k=>
     h('button',{click:()=>go(k),'aria-current':k===page?'page':null},k)),btn('Lock',lock));
   display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day));
