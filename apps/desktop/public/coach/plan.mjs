@@ -1,3 +1,4 @@
+import { ledger } from './calendar.mjs';
 import { plus, civil } from './core.mjs';
 import { tracks, shuffle } from './bank.mjs';
 
@@ -48,8 +49,6 @@ export function build(options,answers) {
   return { ...options, version:1, end, tasks, reserve, order, capacity, shortfall:Math.max(0,480*60-capacity) };
 }
 export function todayTask(s,day) {
-  const task = s.plan.tasks.find(x=>x.id===day);
-  if (!task) return null;
-  const remaining = task.minutes-s.sessions.filter(x=>x.task===task.id).reduce((n,x)=>n+x.actual,0);
-  return remaining>0 ? {...task,minutes:remaining} : null;
+  const x = ledger(s).find(t=>t.date===day && t.status!=='Skipped' && t.remaining>0);
+  return x ? {...x,minutes:x.remaining} : null;
 }

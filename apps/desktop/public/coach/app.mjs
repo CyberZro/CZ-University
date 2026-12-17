@@ -8,6 +8,7 @@ import { topic } from './bank.mjs';
 
 import { draw, quizView, queue } from './practice.mjs';
 import * as ui from './ui.mjs';
+import { calendar, ledger, accountability } from './calendar.mjs';
 const app = document.getElementById('app');
 const error = document.getElementById('error');
 let state, record, keys, busy = false, page = 'Today';
@@ -63,7 +64,9 @@ function unlock() {
 function privacy(s) {
   const r = ratings(s.ratings?.values);
   const check = input('text','',{autocomplete:'off'});
-  return [section(title('Optional cases'),p('One offer at the start of an opted-in block. Maximum two per day, from 08:00 to 20:00. The clock follows '+s.zone+'.'),
+  return [section(title('In-app accountability'),p('Show reminders when opening Today. No notifications leave the app.'),
+    btn(s.muted?'Show reminders':'Mute reminders',()=>save(d=>{d.muted=!d.muted;}))),
+    section(title('Optional cases'),p('One offer at the start of an opted-in block. Maximum two per day, from 08:00 to 20:00. The clock follows '+s.zone+'.'),
     btn(s.surprises?'Mute surprises':'Allow surprise checks',()=>save(d=>{d.surprises=!d.surprises;})),
     btn(s.protected?'End protected time':'Protect an exam or a break',()=>save(d=>{d.protected=!d.protected;}))),
     section(title('Latest check-in'),p(s.ratings ? 'Saved for ' + s.ratings.day : 'No ratings retained.'),
@@ -89,12 +92,14 @@ function classroom(s, now, day) {
         btn('Save and finish',()=>save((d,n)=>finish(d,n,actual.valueAsNumber,r.read())),true))];
   }
   const task = todayTask(s,day);
-  const upcoming = s.plan.tasks.find(x=>x.id>day);
-  const tomorrow = upcoming ? recommend(s,upcoming.id,upcoming.minutes,now) : null;
-  const preview = section(title(upcoming ? 'Next · '+upcoming.id : 'End of plan'),
+  const reminder = s.muted ? null : accountability(s,now,go);
+  const upcoming = ledger(s).filter(x=>x.date>day && x.remaining && x.status!=='Skipped')
+    .sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const tomorrow = upcoming ? recommend(s,upcoming.date,upcoming.remaining,now) : null;
+  const preview = section(title(upcoming ? 'Next · '+upcoming.date : 'End of plan'),
     p(upcoming ? topic(upcoming.topic).title+' · '+tomorrow.minutes+' min · '+tomorrow.why : 'Review your work before choosing your next goal.'),
     p('Time recorded · '+s.sessions.reduce((a,x)=>a+x.actual,0)+' min'));
-  if (!task || task.minutes < 5) return [section(title(s.plan.goal),p(task ? 'Less than five minutes remain. Leave the balance open.' : 'No block remaining today.')),preview];
+  if (!task || task.minutes < 5) return [reminder,section(title(s.plan.goal),p(task ? 'Less than five minutes remain. Leave the balance open.' : 'No block remaining today.')),preview];
   const advice = recommend(s,day,task.minutes,now);
   const minutes = input('number',advice.minutes,{min:5,max:task.minutes});
   return [h('section',{class:'rule'},h('small',{},day + '  /  ' + s.zone),title(topic(task.topic).title),p(s.plan.order.find(o=>o.id===task.topic).move+' · '+s.plan.time),
@@ -104,7 +109,7 @@ function classroom(s, now, day) {
       if (civil(n,d.zone).day !== day) throw Error('The date changed. Refresh Today.');
       begin(d,n,minutes.valueAsNumber,task.id,task.topic,task.minutes);
       draw(d,n,true);
-    }),true)),preview];
+    }),true)),reminder,preview];
 }
 function history(s,now,day) {
   if (!s.plan) return p('Set up a plan first.');
@@ -121,9 +126,9 @@ function history(s,now,day) {
 function go(dest) {
   page = dest;
   const now = Date.now(), day = civil(now,state.zone).day;
-  const pages = { Today:classroom, Review:history, Privacy:privacy };
+  const pages = { Today:classroom, Review:history, Calendar:calendar, Privacy:privacy };
   const nav = h('nav',{'aria-label':'Personal study'},Object.keys(pages).map(k=>
     h('button',{click:()=>go(k),'aria-current':k===page?'page':null},k)),btn('Lock',lock));
-  display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day));
+  display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day,save,go));
 }
 run(async()=>{ record = await vault(); unlock(); });

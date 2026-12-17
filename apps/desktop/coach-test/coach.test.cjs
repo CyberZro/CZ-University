@@ -111,3 +111,39 @@ test('opt in, rest, quiet time, cooldown, budget and bounded deferrals',async()=
   f.draw(s,t+2400001);assert.ok(!s.quiz);
   assert.equal(f.queue(s,options.start).filter(x=>x.ready).length,4);
 });
+
+test('partial recovery, stale conflict, decline, duplicate approval and preserved original',async()=>{
+  const f=await lib('calendar'), c=await lib('core'), plan=await lib('plan'), s=await pilot();
+  c.finish(s,t,25,[null,null,null,null]);
+  const now=t+86400000;
+  const before=JSON.stringify(s.plan), offer=f.propose(s,options.start,now);
+  assert.equal(offer.minutes,35);
+  s.blocked=[offer.to];
+  assert.throws(()=>f.decide(s,offer,now,true));
+  s.blocked=[];
+  f.decide(s,offer,now,false);
+  assert.equal(f.scheduled(s,offer.id),offer.id);
+  assert.throws(()=>f.decide(s,offer,now,true));
+  const fresh=f.propose(s,offer.id,now);
+  f.decide(s,fresh,now,true);
+  assert.throws(()=>f.decide(s,fresh,now,true));
+  assert.equal(plan.todayTask(s,offer.to).minutes,35);
+  assert.equal(plan.todayTask(s,offer.id),null);
+  assert.equal(JSON.stringify(s.plan),before);
+  const later=Date.parse(offer.to+'T23:59:00-06:00');
+  f.reconcile(s,offer.id,35,later);
+  assert.equal(f.ledger(s)[0].status,'Recovered');
+  assert.throws(()=>f.reconcile(s,offer.id,1,later));
+});
+test('absence stays unknown, protected dates excluded, no time added for a skip',async()=>{
+  const f=await lib('calendar'), s=await pilot();
+  assert.equal(f.propose(s,options.start,t+86400000),null);
+  s.current=null;
+  assert.equal(f.ledger(s)[0].status,'Unconfirmed');
+  assert.equal(f.propose(s,options.start,t),null);
+  s.blocked=s.plan.reserve;
+  assert.equal(f.propose(s,options.start,t+86400000),null);
+  f.reconcile(s,options.start,0,t+86400000);
+  assert.equal(f.ledger(s)[0].status,'Skipped');
+  assert.equal(s.sessions.length,0);
+});
