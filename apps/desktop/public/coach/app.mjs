@@ -1,6 +1,10 @@
-import { blank, begin, checkOut, clean, civil, finish, plus, recommend } from './core.mjs';
+import { blank, begin, checkOut, clean, civil, finish, recommend } from './core.mjs';
 import { vault, derive, decode, seal } from './vault.mjs';
 import { h, p, section, row, field, input, title, btn, ratings } from './ui.mjs';
+
+import { setup } from './setup.mjs';
+import { todayTask } from './plan.mjs';
+import { topic } from './bank.mjs';
 
 const app = document.getElementById('app');
 const error = document.getElementById('error');
@@ -67,26 +71,32 @@ function privacy(s) {
       })))];
 }
 function classroom(s, now, day) {
+  if (!s.plan) return setup(s,now,day,save);
   const c = s.current;
   if (c) {
     const actual = input('number','',{min:0,max:c.minutes});
     const r = ratings();
-    return [section(title('Evidence and inference'),p('A service recorded an accepted sign-in. What does this prove about the person behind it?'),
-      p('The record confirms a successful verification event. Identifying the human requires independent evidence.'),
+    return [section(title(topic(c.topic).title),p(topic(c.topic).lesson),p(topic(c.topic).hint),
       p('Opened ' + c.day + ' · ' + c.minutes + ' min planned. Reconcile any breaks or restarts yourself.')),
       section(title('Close this session'),field('Minutes actually studied · enter 0 to cancel',actual),r.view,
         btn('Save and finish',()=>save((d,n)=>finish(d,n,actual.valueAsNumber,r.read())),true))];
   }
-  const task = { id:day, minutes:60, topic:'evidence' };
+  const task = todayTask(s,day);
+  const upcoming = s.plan.tasks.find(x=>x.id>day);
+  const tomorrow = upcoming ? recommend(s,upcoming.id,upcoming.minutes,now) : null;
+  const preview = section(title(upcoming ? 'Next · '+upcoming.id : 'End of plan'),
+    p(upcoming ? topic(upcoming.topic).title+' · '+tomorrow.minutes+' min · '+tomorrow.why : 'Review your work before choosing your next goal.'),
+    p('Time recorded · '+s.sessions.reduce((a,x)=>a+x.actual,0)+' min'));
+  if (!task || task.minutes < 5) return [section(title(s.plan.goal),p(task ? 'Less than five minutes remain. Leave the balance open.' : 'No block remaining today.')),preview];
   const advice = recommend(s,day,task.minutes,now);
   const minutes = input('number',advice.minutes,{min:5,max:task.minutes});
-  const next = recommend(s,plus(day,1),task.minutes,now);
-  return [h('section',{class:'rule'},h('small',{},day + '  /  ' + s.zone),title('Evidence and inference'),
+  return [h('section',{class:'rule'},h('small',{},day + '  /  ' + s.zone),title(topic(task.topic).title),p(s.plan.order.find(o=>o.id===task.topic).move+' · '+s.plan.time),
     h('p',{class:'stat'},task.minutes + ' planned → ' + advice.minutes + ' min suggested'),
     p(advice.why + ' ' + advice.cue),field('Choose your minutes',minutes),
-    btn('Start studying',()=>save((d,n)=>begin(d,n,minutes.valueAsNumber,task.id,task.topic,task.minutes)),true)),
-    section(title('Tomorrow'),p(next.minutes + ' min · ' + next.why),
-      p('Completed blocks with time recorded · ' + s.sessions.filter(x=>x.actual>0).length))];
+    btn('Start studying',()=>save((d,n)=>{
+      if (civil(n,d.zone).day !== day) throw Error('The date changed. Refresh Today.');
+      begin(d,n,minutes.valueAsNumber,task.id,task.topic,task.minutes);
+    }),true)),preview];
 }
 function go(dest) {
   page = dest;
@@ -94,6 +104,6 @@ function go(dest) {
   const pages = { Today:classroom, Privacy:privacy };
   const nav = h('nav',{'aria-label':'Personal study'},Object.keys(pages).map(k=>
     h('button',{click:()=>go(k),'aria-current':k===page?'page':null},k)),btn('Lock',lock));
-  display(nav,h('h1',{},page),pages[page](state,now,day));
+  display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day));
 }
 run(async()=>{ record = await vault(); unlock(); });

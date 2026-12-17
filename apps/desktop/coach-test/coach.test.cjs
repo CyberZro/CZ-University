@@ -36,3 +36,32 @@ test('no unattended credit or duplicate completion',async()=>{
   c.finish(s,t,0,[null,null,null,null]);
   assert.throws(()=>c.finish(s,t,0,[]));
 });
+const options = { start:'2026-12-17', time:'18:00', zone:'America/Chicago', minutes:60, weekdays:[1,2,3,4,5], length:30, track:'incident', goal:'Demonstrate' };
+test('five horizons, non-Monday, leap anniversary, DST, weekly reserve and shortfall',async()=>{
+  const f=await lib('plan');
+  await lib('setup');
+  for (const length of f.horizons) {
+    const plan=f.build({...options,length},{});
+    assert.equal(plan.tasks[0].id,options.start);
+    assert.ok(plan.tasks.every(x=>x.id<plan.end&&!plan.reserve.includes(x.id)));
+    assert.equal(plan.reserve.length,Math.floor((plan.tasks.length+plan.reserve.length)/5));
+    assert.ok(plan.shortfall>0);
+  }
+  assert.equal(f.endpoint('2028-02-29',365),'2029-02-28');
+  assert.equal(f.endpoint('2027-03-01',365),'2028-03-01');
+  assert.equal(f.build({...options,start:'2026-03-07',weekdays:[0]} ,{}).tasks[0].id,'2026-03-08');
+  assert.throws(()=>f.build({...options,weekdays:[]},{}));
+  assert.throws(()=>f.build({...options,minutes:4},{}));
+  assert.throws(()=>f.build({...options,time:'21:30'},{}));
+});
+test('placement preserves uncertainty, independently shuffles and keeps baseline intact',async()=>{
+  const f=await lib('plan');
+  const q=f.diagnostic('incident',111);
+  assert.equal(new Set(q.map(x=>x.join('.'))).size,12);
+  const plan=f.build(options,{evidence0:0,evidence1:0,evidence2:0,identity0:-1,identity1:null});
+  assert.equal(plan.order.at(-1).rank,3);
+  const id=plan.order.find(x=>x.id==='identity');
+  assert.equal(id.unsure,1); assert.equal(id.missing,2);
+  assert.equal(f.todayTask({plan,sessions:[{task:options.start,actual:10}]},options.start).minutes,50);
+  assert.equal(plan.tasks[0].minutes,60);
+});
