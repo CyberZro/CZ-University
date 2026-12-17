@@ -27,7 +27,7 @@ export function matches(current, previous) {
 }
 export function vault(previous, next) {
   return new Promise((resolve,reject) => {
-    const request = indexedDB.open('cz-private-study',1);
+    const request = globalThis.indexedDB.open('cz-private-study',1);
     request.onupgradeneeded = () => request.result.createObjectStore('profiles');
     request.onerror = request.onblocked = () => reject(Error('Practice storage unavailable.'));
     request.onsuccess = () => {

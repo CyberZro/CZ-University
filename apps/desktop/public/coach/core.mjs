@@ -29,7 +29,7 @@ export function clean(state, now) {
 export function recommend(s, day, minutes, now) {
   const r = s.ratings;
   const known = r && now >= r.at && now - r.at <= 48 * 3600000 &&
-    (r.day < day || (r.initial && r.day === day));
+    ((r.day < day && day <= plus(r.day,2)) || (r.initial && r.day === day));
   const values = known ? r.values : [];
   const capacity = Math.min(...values.slice(0,3).filter(x => x !== null));
   const limit = capacity === 1 ? 10 : capacity === 2 ? 35 : minutes;

@@ -1,4 +1,4 @@
-import { checkOut, civil } from './core.mjs';
+import { checkOut, civil, plus } from './core.mjs';
 import { build, diagnostic, days, horizons } from './plan.mjs';
 import { tracks, topic, shuffle } from './bank.mjs';
 import { h,p,section,title,btn,row,field,input,select,ratings } from './ui.mjs';
@@ -6,7 +6,7 @@ import { h,p,section,title,btn,row,field,input,select,ratings } from './ui.mjs';
 function schedule(s,day,save) {
   const old = s.setup?.options;
   const track = select(Object.entries(tracks).map(([id,t])=>[id,t.name]),old?.track);
-  const goal = input('text',old?.goal ?? '',{maxlength:180,placeholder:'Explain whether two incident records belong together'});
+  const goal = input('text',old?.goal ?? '',{maxlength:180,placeholder:'Write a decision with supporting facts'});
   const length = select(horizons.map(n=>[n,n===365?'1 year':n+' days']),old?.length ?? 90);
   const start = input('date',old?.start ?? day,{min:day});
   const zone = input('text',old?.zone ?? s.zone);
@@ -44,7 +44,7 @@ export function setup(s,now,day,save) {
   }
   const plan = build(options,answers), r = ratings();
   const first = plan.tasks[0];
-  return [section(title(plan.goal),p(plan.start+' through '+plan.tasks.at(-1).id+' · '+plan.time+' '+s.zone),
+  return [section(title(plan.goal),p(plan.start+' through '+plus(plan.end,-1)+' · '+plan.time+' '+s.zone),
     p(plan.tasks.length+' blocks · '+plan.reserve.length+' held in reserve · '+(plan.capacity/60).toFixed(1)+' hours'),
     p('This personal track covers four topics. The full 480-hour program would need '+(plan.shortfall/60).toFixed(1)+' additional hours at this availability.'),
     plan.order.map(o=>p(topic(o.id).title+' · '+o.correct+' correct from '+o.known+' attempts · '+o.unsure+' unsure · '+o.missing+' skipped. '+o.move+'.')),

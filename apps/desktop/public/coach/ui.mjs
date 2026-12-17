@@ -1,6 +1,6 @@
 // User and tutor strings enter the DOM as text nodes only.
 export function h(tag, attrs, ...children) {
-  const el = document.createElement(tag);
+  const el = globalThis.document.createElement(tag);
   for (const [k,v] of Object.entries(attrs)) {
     if (v === false || v == null) continue;
     if (typeof v === 'function') el.addEventListener(k,v);

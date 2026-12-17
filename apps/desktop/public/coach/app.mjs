@@ -10,23 +10,41 @@ import { draw, quizView, queue } from './practice.mjs';
 import * as ui from './ui.mjs';
 import { calendar, ledger, accountability } from './calendar.mjs';
 import { tutor } from './mentor.mjs';
-const app = document.getElementById('app');
-const error = document.getElementById('error');
+import { weekly } from './weekly.mjs';
+import { focus, blockGuide, entry } from './focus.mjs';
+const app = globalThis.document.getElementById('app');
+const error = globalThis.document.getElementById('error');
 let state, record, keys, busy = false, page = 'Today';
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const lock = () => location.reload();
+let leaving = false;
+function conceal() {
+  leaving = true;
+  state = keys = record = undefined;
+  app.replaceChildren();
+  error.textContent = '';
+}
+function lock() { conceal(); globalThis.location.reload(); }
+globalThis.addEventListener('pagehide',conceal);
+globalThis.addEventListener('pageshow',event=>{ if (event.persisted) lock(); });
+globalThis.document.addEventListener('visibilitychange',()=>{
+  if (globalThis.document.hidden || !state || leaving || busy) return;
+  if (state.ratings && Date.now()-state.ratings.at>48*3600000) {
+    save(()=>{});
+  }
+});
 
 function display(...views) {
+  if (leaving) return;
   app.replaceChildren(...views.flat().filter(Boolean));
   error.textContent = '';
   app.focus();
 }
 async function run(fn) {
-  if (busy) return;
+  if (busy || leaving) return;
   busy = true;
   app.inert = true;
   try { await fn(); }
-  catch (e) { error.textContent = e.message || 'Unable to complete that action.'; }
+  catch (e) { if (!leaving) error.textContent = e.message || 'Unable to complete that action.'; }
   finally { busy = false; app.inert = false; app.focus(); }
 }
 async function commit(draft) {
@@ -86,8 +104,9 @@ function classroom(s, now, day) {
     if (s.quiz) return quizView(s,now,save,ui);
     const actual = input('number','',{min:0,max:c.minutes});
     const r = ratings();
-    return [section(title(topic(c.topic).title),p(topic(c.topic).lesson),p(topic(c.topic).hint),btn('Explain this with Mentor',()=>go('Mentor')),
+    return [section(title(topic(c.topic).title),btn('Explain this with Mentor',()=>go('Mentor')),
       p('Opened ' + c.day + ' · ' + c.minutes + ' min planned. Reconcile any breaks or restarts yourself.')),
+      blockGuide(s,save),
       quizView(s,now,save,ui),
       section(title('Close this session'),field('Minutes actually studied · enter 0 to cancel',actual),r.view,
         btn('Save and finish',()=>save((d,n)=>finish(d,n,actual.valueAsNumber,r.read())),true))];
@@ -102,10 +121,12 @@ function classroom(s, now, day) {
     p('Time recorded · '+s.sessions.reduce((a,x)=>a+x.actual,0)+' min'));
   if (!task || task.minutes < 5) return [reminder,section(title(s.plan.goal),p(task ? 'Less than five minutes remain. Leave the balance open.' : 'No block remaining today.')),preview];
   const advice = recommend(s,day,task.minutes,now);
+  const f=focus(s,day,task,advice.minutes);
   const minutes = input('number',advice.minutes,{min:5,max:task.minutes});
-  return [h('section',{class:'rule'},h('small',{},day + '  /  ' + s.zone),title(topic(task.topic).title),p(s.plan.order.find(o=>o.id===task.topic).move+' · '+s.plan.time),
+  return [h('section',{class:'rule'},h('small',{},day + '  /  ' + s.zone),title(topic(task.topic).title),p(f.move+' · '+s.plan.time),
     h('p',{class:'stat'},task.minutes + ' planned → ' + advice.minutes + ' min suggested'),
-    p(advice.why + ' ' + advice.cue),field('Choose your minutes',minutes),
+    p('Suggested split · '+f.lesson+' min on the lesson'+(f.review?' and 3 min on '+topic(f.first.id).title+' ('+f.first.reason+').':'.')),
+    p(s.style==='quiet' ? advice.why : advice.why+' '+(s.style==='direct'?'Start with the first due case. ': 'Choose a pace you can sustain. ')+advice.cue),field('Choose your minutes',minutes),
     btn('Start studying',()=>save((d,n)=>{
       if (civil(n,d.zone).day !== day) throw Error('The date changed. Refresh Today.');
       begin(d,n,minutes.valueAsNumber,task.id,task.topic,task.minutes);
@@ -115,7 +136,7 @@ function classroom(s, now, day) {
 function history(s,now,day) {
   if (!s.plan) return p('Set up a plan first.');
   const attempts = s.drills ?? [];
-  return [section(title('Recall schedule'),p('Practice checks are separate from course exams. Each review uses three minutes of a 15-minute daily budget.'),
+  return [entry(s),section(title('Recall schedule'),p('Practice checks are separate from course exams. Each review uses three minutes of a 15-minute daily budget.'),
     queue(s,day).map(x=>p(x.due+' · '+topic(x.id).title+' · '+x.reason))),
     section(title('First answers and repeats'),!attempts.length && p('No cases answered yet.'),
     attempts.map((a,i)=>h('details',{},h('summary',{},a.day+' · '+topic(a.id).title+' · '+
@@ -125,9 +146,17 @@ function history(s,now,day) {
       a.disputed && btn('Restore original result',()=>save(d=>{d.drills[i].disputed=false;})))))];
 }
 function go(dest) {
+  if (leaving) return;
   page = dest;
   const now = Date.now(), day = civil(now,state.zone).day;
-  const pages = { Today:classroom, Review:history, Calendar:calendar, Mentor:tutor, Privacy:privacy };
+  if (state.ratings && now-state.ratings.at>48*3600000 && !busy) {
+    save(()=>{},dest);
+    return;
+  }
+  const pages = state.challenge ? { Weekly:weekly } :
+    state.quiz ? { Today:classroom, Privacy:privacy } :
+      { Today:classroom, Review:history, Calendar:calendar, Mentor:tutor, Weekly:weekly, Privacy:privacy };
+  if (!Object.hasOwn(pages,page)) page=Object.keys(pages)[0];
   const nav = h('nav',{'aria-label':'Personal study'},Object.keys(pages).map(k=>
     h('button',{click:()=>go(k),'aria-current':k===page?'page':null},k)),btn('Lock',lock));
   display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day,save,go));

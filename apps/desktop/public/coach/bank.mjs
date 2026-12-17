@@ -1,5 +1,6 @@
 // Version 1 original practice cases. Index zero is correct before seeded shuffling.
 // Nothing in this bank comes from a sealed assessment.
+import { literacy } from './library.mjs';
 export const incident = [
   {
     id:'evidence', title:'Preserve what the records show',
@@ -54,7 +55,7 @@ export const incident = [
     ]
   }
 ];
-export const tracks = { incident:{ name:'Incident analysis', topics:incident } };
+export const tracks = { incident:{ name:'Incident analysis', topics:incident }, data:{ name:'Data literacy', topics:literacy } };
 export const topics = () => Object.values(tracks).flatMap(t=>t.topics);
 export const topic = id => topics().find(t=>t.id===id);
 export function shuffle(list, seed) {

@@ -170,3 +170,75 @@ test('model off, local inference, refused invented output and strictly selected 
   assert.equal(m.explain(s,'authority','syntheticid',['identity']).id,'identity');
   assert.equal(m.explain(s,'authority','syntheticid',[]).id,'authority');
 });
+
+test('two subjects have complete banks, distinct original prompts and repeatable selection',async()=>{
+  const b=await lib('bank'), l=await lib('library'), f=await lib('plan');
+  assert.equal(b.topics().length,8);
+  const keys=new Set();
+  for (const t of b.topics()) {
+    assert.equal(l.challenges[t.id].length,2);
+    assert.equal(t.items.length,6);
+    for (const item of t.items) {
+      assert.equal(item.length,5);
+      assert.equal(new Set(item.slice(1,4)).size,3);
+      keys.add(item[0]);
+    }
+  }
+  assert.equal(keys.size,48);
+  assert.deepEqual(f.diagnostic('data',77),f.diagnostic('data',77));
+  assert.notDeepEqual(f.diagnostic('data',77),f.diagnostic('data',78));
+});
+test('a day of delay before transfer, first answer sealed, help excluded, archive preserves portfolio only',async()=>{
+  const w=await lib('weekly'), c=await lib('core'), s=await pilot();
+  c.finish(s,t,60,[2,2,2,2]);
+  const now=t+86400000;
+  assert.throws(()=>w.startCase(s,'evidence',now-1));
+  w.startCase(s,'evidence',now);
+  assert.throws(()=>w.file(s,'met'));
+  w.submit(s,'Independent timeline','unaided',now);
+  assert.throws(()=>w.submit(s,'Second response','unaided',now));
+  w.file(s,'met');
+  assert.equal(w.summary(s,'2026-12-18',now).met,1);
+  assert.equal(w.summary(s,'2026-12-18',now).onTime,1);
+  assert.throws(()=>w.startCase(s,'evidence',now));
+  c.begin(s,now,60,'2026-12-18','evidence',60); c.finish(s,now,60,[1,2,3,4]);
+  w.startCase(s,'evidence',now+86400000);
+  w.submit(s,'With assistance','help',now+86400000); w.file(s,'met');
+  const z=w.summary(s,'2026-12-19',now+86400000);
+  assert.equal(z.due,2);assert.equal(z.helped,1);assert.equal(z.met,1);
+  s.notes={evidence:'private'};
+  w.archive(s);
+  assert.equal(s.plan,null); assert.equal(s.archives[0].portfolio.length,2);
+  assert.equal(s.archives[0].ratings,undefined);assert.equal(s.archives[0].notes,undefined);
+});
+
+test('new answers change the teaching strategy, never the accepted goal or original time',async()=>{
+  const s=await pilot(), f=await lib('focus'), q=await lib('practice');
+  const task = s.plan.tasks[0], before=JSON.stringify(s.plan);
+  assert.equal(f.focus(s,options.start,task,5).review,0);
+  q.draw(s,t); q.answer(s,t,2,95);
+  const focus=f.focus(s,'2026-12-18',task,35);
+  assert.equal(focus.move,'Repair a missed case');
+  assert.equal(focus.lesson+focus.review,35);
+  assert.equal(JSON.stringify(s.plan),before);
+});
+
+test('daily workload distinguishes the four check-ins and ignores long gaps and future records',async()=>{
+  const c=await lib('core'), s=await pilot();
+  for(const signal of [0,1,2,3]) {
+    const values=[4,4,4,4]; values[signal]=1;
+    c.checkOut(s,values,t);
+    assert.equal(c.recommend(s,'2026-12-18',60,t+86400000).minutes,signal===3?60:10);
+    assert.equal(c.recommend(s,'2026-12-21',60,t).minutes,60);
+    assert.equal(c.recommend(s,'2026-12-18',60,t-1).minutes,60);
+  }
+});
+test('compare-and-swap rejects stale, missing and independently reset vault records',async()=>{
+  const v=await lib('vault'), a={rev:1,salt:[1],iv:[2]};
+  assert.equal(v.matches(undefined,undefined),true);
+  assert.equal(v.matches(a,undefined),false);
+  assert.equal(v.matches(undefined,a),false);
+  assert.equal(v.matches(a,structuredClone(a)),true);
+  assert.equal(v.matches(a,{...a,rev:2}),false);
+  assert.equal(v.matches(a,{...a,salt:[2]}),false);
+});

@@ -44,6 +44,7 @@ export function draw(s,now,optional=false) {
     repeat:seen.some(x=>x.variant===variant), started:!optional, hint:false, version:1};
   s.draws ??= [];
   s.draws.push(q);
+  // One-based IDs are stable because this log is append-only within a plan.
   s.quiz = s.draws.length;
 }
 export function live(s) { return s.quiz ? s.draws[s.quiz-1] : null; }
