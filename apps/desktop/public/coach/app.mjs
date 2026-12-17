@@ -2,8 +2,9 @@ import { blank, begin, checkOut, clean, civil, finish, recommend } from './core.
 import { vault, derive, decode, seal } from './vault.mjs';
 import { h, p, section, field, input, title, btn, ratings } from './ui.mjs';
 
-import { exportProfile, importProfile } from './recovery.mjs';
-import { guard } from './schedule.mjs';
+import { profileTools, replacementKey } from './profile.mjs';
+import { importProfile } from './recovery.mjs';
+import { conflicts, guard } from './schedule.mjs';
 import { setup } from './setup.mjs';
 import { dashboard, milestone } from './path.mjs';
 import { todayTask } from './plan.mjs';
@@ -14,6 +15,7 @@ import * as ui from './ui.mjs';
 import { calendar, ledger, accountability } from './calendar.mjs';
 import { tutor } from './mentor.mjs';
 import { weekly } from './weekly.mjs';
+import { notePractice } from './cards.mjs';
 import { rehearsal } from './teach.mjs';
 import { focus, blockGuide, entry } from './focus.mjs';
 export function mountCoach(root, readCalendar=null) {
@@ -25,6 +27,21 @@ let state, record, keys, busy = false, page = 'Today';
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 let leaving = false;
 let refresh;
+let expiry;
+let channel;
+let invalidate;
+if (globalThis.document.defaultView && globalThis.BroadcastChannel) {
+  try {
+    channel=new globalThis.BroadcastChannel('cz-study-vault');
+    channel.onmessage=event=>{
+      if (!leaving && (event.data==='deleted' || event.data==='rekeyed')) lock();
+    };
+  } catch { /* Transaction checks still protect writes when messaging is unavailable. */ }
+}
+lifetime.signal.addEventListener('abort',()=>{
+  channel?.close();
+  globalThis.clearTimeout(expiry);
+},{once:true});
 function stopRefresh() { globalThis.clearTimeout(refresh); }
 lifetime.signal.addEventListener('abort',stopRefresh,{once:true});
 function conceal() {
@@ -44,35 +61,66 @@ globalThis.addEventListener('pagehide',event=>{
   } else conceal();
 },listener);
 globalThis.addEventListener('pageshow',event=>{ if (event.persisted) lock(); },listener);
+function scheduleExpiry() {
+  globalThis.clearTimeout(expiry);
+  if (!globalThis.document.defaultView || !state?.ratings || leaving) return;
+  const delay=state.ratings.at+48*3600000+1-Date.now();
+  expiry=globalThis.setTimeout(expireRatings,Math.min(48*3600000,Math.max(1000,delay)));
+}
+function expireRatings() {
+  if (leaving || !state?.ratings) return;
+  if (busy || Date.now()-state.ratings.at<=48*3600000) { scheduleExpiry(); return; }
+  // Expiry must not reconstruct an open editor, practice case or session.
+  const active=state;
+  active.ratings=null;
+  invalidate?.();
+  run(async()=>{
+    await commit(active);
+    if (!leaving && page==='Today' && active.plan && !active.current && !active.challenge) go(page);
+  });
+}
 globalThis.document.addEventListener('visibilitychange',()=>{
-  if (globalThis.document.hidden || !state || leaving || busy) return;
-  if (state.ratings && Date.now()-state.ratings.at>48*3600000) {
-    save(clean);
-  }
+  if (!globalThis.document.hidden) expireRatings();
 },listener);
+function focusPage() {
+  const heading=app.querySelector?.('[data-step]')??app.querySelector?.('h1');
+  if (heading) { heading.tabIndex=-1; heading.focus(); }
+  else app.focus();
+}
 
 function display(...views) {
   if (leaving) return;
   app.replaceChildren(...views.flat().filter(Boolean));
   error.textContent = '';
-  app.focus();
+  if (!busy) focusPage();
 }
 async function run(fn) {
   if (busy || leaving) return;
   busy = true;
+  const previous=root.activeElement;
   app.inert = true;
+  error.textContent='';
   try { await fn(); }
   catch (e) { if (!leaving) error.textContent = e.message || 'Unable to complete that action.'; }
-  finally { busy = false; app.inert = false; app.focus(); }
+  finally {
+    busy=false;
+    app.inert=false;
+    if (!leaving) {
+      if (previous?.isConnected && app.contains?.(previous)) previous.focus();
+      else focusPage();
+    }
+  }
 }
-async function commit(draft) {
+async function commit(draft,writeKeys=keys) {
   const previous=record;
-  const next = await seal(keys,draft,(previous?.rev ?? 0)+1);
+  const next = await seal(writeKeys,draft,(previous?.rev ?? 0)+1);
   if (leaving) return;
   const written = await vault(previous,next);
   if (leaving) return;
   record=written;
+  keys=writeKeys;
   state=draft;
+  scheduleExpiry();
 }
 function save(change, dest = page) {
   return run(async () => {
@@ -105,6 +153,7 @@ function unlock() {
         const before = state.ratings;
         clean(state,Date.now());
         if (!record || before !== state.ratings) await commit(state);
+        scheduleExpiry();
         go('Today');
       }),true)),
     !record && h('details',{},h('summary',{},'Restore private study'),
@@ -129,23 +178,46 @@ function unlock() {
 }
 function privacy(s) {
   const r = ratings(s.ratings?.values);
+  const saved=p(s.ratings ? 'Saved for ' + s.ratings.day : 'No ratings retained.');
+  invalidate=()=>{
+    saved.textContent='Check-in expired. Enter new ratings if you wish.';
+    for (const control of r.view.querySelectorAll('select')) {
+      if (control.selectedOptions[0]?.defaultSelected) control.value='';
+      for (const option of control.options) option.removeAttribute('selected');
+    }
+  };
   const check = input('text','',{autocomplete:'off'});
   return [section(title('In-app accountability'),p('Show reminders while Today is open. No notifications leave the app.'),
     btn(s.muted?'Show reminders':'Mute reminders',()=>save(d=>{d.muted=!d.muted;}))),
-    s.plan?.connected && section(title('Course calendar'),p('Course event times are checked before starting or moving a block. Disconnecting leaves existing dates unchanged.'),
-      btn('Disconnect calendar checks',()=>save(d=>{ d.plan.connected=false; }))),
+    s.plan && (readCalendar || s.plan.connected) && section(title('Course calendar'),
+      p('Check scheduled windows against the course calendar before starting or moving work. Changing this choice leaves committed dates unchanged.'),
+      s.plan.connected ? btn('Disconnect calendar checks',()=>save(d=>{ d.plan.connected=false; })) :
+        btn('Connect calendar checks',()=>save(async(d,n)=>{
+          d.plan.connected=true;
+          d.plan.exclusions??=[];
+          const today=civil(n,d.zone).day;
+          const future=ledger(d).filter(x=>x.date>=today && x.remaining && x.status!=='Skipped');
+          if (!future.length) throw Error('No upcoming windows remain.');
+          const busyDays=await conflicts(d.plan,future.map(x=>x.date),readCalendar);
+          if (busyDays.length) throw Error('Existing course conflict on '+busyDays[0]+'. Your dates are unchanged.');
+        }))),
     section(title('Optional cases'),p('One offer at the start of an opted-in block. Maximum two per day, from 08:00 to 20:00. The clock follows '+s.zone+'.'),
     btn(s.surprises?'Mute surprises':'Allow surprise checks',()=>save(d=>{d.surprises=!d.surprises;})),
     btn(s.protected?'End protected time':'Protect an exam or a break',()=>save(d=>{d.protected=!d.protected;}))),
-    section(title('Latest check-in'),p(s.ratings ? 'Saved for ' + s.ratings.day : 'No ratings retained.'),
+    section(title('Latest check-in'),saved,
     r.view,btn('Update check-in',()=>save((d,n)=>checkOut(d,r.read(),n,true),'Today')),
     btn('Erase ratings',()=>save(d=>{ d.ratings = null; },'Today'))),
-    section(title('Encrypted practice backup'),p('Save a separate copy of your study history. Check-in ratings are excluded. Keep this file and your passphrase safe. Deleting this profile cannot erase exported copies.'),
-      btn('Save encrypted backup',()=>run(async()=>{await exportProfile(keys,s);}))),
+    ...profileTools(s,run,()=>keys,async(current,next,repeat)=>{
+      const fresh=await replacementKey(record,current,next,repeat);
+      if (leaving) return;
+      await commit(s,fresh);
+      if (!leaving) channel?.postMessage('rekeyed');
+    }),
     section(title('Delete this practice profile'),p('Erases this local practice history, notes and calendar. Your official course is separate.'),
       field('Type ERASE to confirm',check),btn('Delete profile',()=>run(async()=>{
         if (check.value !== 'ERASE') throw Error('Type ERASE to delete this profile.');
-        await vault(record,null); lock();
+        await vault(record,null);
+        if (!leaving) { channel?.postMessage('deleted'); lock(); }
       })))];
 }
 function classroom(s, now, day) {
@@ -171,7 +243,7 @@ function classroom(s, now, day) {
         const stamp=Date.now();
         const item=civil(stamp,s.zone).day===day ? accountability(s,stamp,go) :
           section(title('New study day'),btn('Refresh today',()=>go('Today')));
-        if (reminder.textContent!==(item?.textContent??'')) reminder.replaceChildren(...(item?[item]:[]));
+        if (!reminder.matches?.(':focus-within') && reminder.textContent!==(item?.textContent??'')) reminder.replaceChildren(...(item?[item]:[]));
       }
       if (globalThis.document.defaultView) refresh=globalThis.setTimeout(update,60000);
     };
@@ -183,7 +255,7 @@ function classroom(s, now, day) {
   const preview = section(title(upcoming ? 'Next · '+upcoming.date : 'End of plan'),
     p(upcoming ? topic(upcoming.topic).title+' · '+tomorrow.minutes+' min · '+tomorrow.why : 'Review your work before choosing your next goal.'),
     btn('Open calendar',()=>go('Calendar')));
-  const stats=dashboard(s,day);
+  const stats=dashboard(s,day,go);
   if (!task || task.minutes < 5) return [reminder,h('div',{class:'dashboard'},
     h('section',{class:'hero'},h('small',{},day),title(task?'A short balance remains':'No block remaining today'),
       p(task?'Record any remaining minutes in Calendar after the window closes.':'Take a break or review what you learned.'),
@@ -204,7 +276,7 @@ function classroom(s, now, day) {
 function history(s,now,day) {
   if (!s.plan) return p('Set up a plan first.');
   const attempts = s.drills ?? [];
-  return [entry(s),rehearsal(s),section(title('Recall schedule'),p('Practice checks are separate from course exams. Each review uses three minutes of a 15-minute daily budget.'),
+  return [entry(s),rehearsal(s),notePractice(s,day,save),section(title('Recall schedule'),p('Practice checks are separate from course exams. Each review uses three minutes of a 15-minute daily budget.'),
     queue(s,day).map(x=>p(x.due+' · '+topic(x.id).title+' · '+x.reason))),
     section(title('First answers and repeats'),!attempts.length && p('No cases answered yet.'),
     attempts.map((a,i)=>h('details',{},h('summary',{},a.day+' · '+topic(a.id).title+' · '+
@@ -216,6 +288,7 @@ function history(s,now,day) {
 function go(dest) {
   if (leaving) return;
   stopRefresh();
+  invalidate=undefined;
   page = dest;
   const now = Date.now(), day = civil(now,state.zone).day;
   if (state.ratings && now-state.ratings.at>48*3600000 && !busy) {
@@ -230,7 +303,19 @@ function go(dest) {
     h('button',{click:()=>go(k),'aria-current':k===page?'page':null},k)),btn('Lock',lock));
   display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day,save,go));
 }
-run(async()=>{ record = await vault(); unlock(); });
+function openVault() {
+  return run(async()=>{
+    try { record=await vault(); }
+    catch {
+      display(h('h1',{},'Private storage unavailable'),
+        section(p('Check free space and close other study windows. Your profile has not been replaced.'),
+          btn('Retry private storage',openVault,true)));
+      return;
+    }
+    if (!leaving) unlock();
+  });
+}
+openVault();
 return conceal;
 }
 if (globalThis.document.getElementById('app')) mountCoach(globalThis.document);

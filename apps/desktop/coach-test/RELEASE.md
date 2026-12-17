@@ -20,8 +20,10 @@ For each candidate record the commit, build identifier, OS and WebKit versions, 
 ## What the automated checks establish
 
 - The coach suite uses synthetic records and real WebCrypto. Its SQLite tests verify that the read-only predicates in the native source reject missing tombstones, identity mismatches, retained file pointers, lingering free text and retained rating values. The native tests must still prove lock, quarantine and swap behavior.
-- The browser walkthrough checks a compiled desktop route and a standalone session with all nonlocal requests blocked. It covers profile creation, keyboard focus, interrupted setup, partial recovery, teaching, note preview, rehearsal, portfolio evidence, backup rejection, restoration, profile deletion and unavailable calendar handling. The bundled webview must be tested separately.
+- The browser walkthrough checks a compiled desktop route and a standalone session with all nonlocal requests blocked. It covers profile creation, keyboard focus, interrupted setup, partial recovery, teaching, note preview, rehearsal, portfolio evidence, backup rejection, restoration, profile deletion and unavailable calendar handling. It also exercises cross-window locking, passphrase changes, backup inspection, card creation and deletion, forced colors, a draft surviving rating expiration, and recovery after a simulated storage denial. The bundled webview must be tested separately.
 - Mocked language-model contracts cover consent, allowed input, response restrictions, cancellation, timeout and fallback. Model availability and answer quality require evaluation on the intended device.
+
+The automated boundary checks inspect desktop policy, read-only calendar routing and local module resolution. They exercise a narrow set of known regressions. They cannot prove a packaged app has no unexpected network or filesystem access.
 
 ## Recovery drill
 

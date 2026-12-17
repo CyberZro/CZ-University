@@ -1,5 +1,5 @@
 import { topic } from './bank.mjs';
-import { queue } from './practice.mjs';
+import { queue, remainingReviews } from './practice.mjs';
 import { h,p,title,btn,field,section } from './ui.mjs';
 
 // The accepted commitment is stable. Reserve part of the block for a repair
@@ -22,7 +22,7 @@ export function focus(s,day,task,minutes) {
       'Verify your reasoning' : 'Teach the idea back';
   const cue = !last ? cues[stage.rank] : !last.correct ? topic(task.topic).items[last.variant][4] :
     'Explain which fact decides the case. Change it and predict how your answer changes.';
-  const review = first && minutes>=8 ? 3 : 0;
+  const review = first && minutes>=8 && remainingReviews(s,day)>=3 ? 3 : 0;
   const repair = !last && wrongAtEntry!==undefined ? topic(task.topic).items[wrongAtEntry][4] : null;
   return {move,cue,repair,review,lesson:minutes-review,first};
 }
@@ -34,6 +34,7 @@ export function blockGuide(s,save) {
     h('details',{},h('summary',{},'Worked example'),p(topic(c.topic).lesson),p(topic(c.topic).hint)),
     field('Teach it back in your topic note. Save before leaving.',reflection),
     btn('Save topic note',()=>save(d=>{
+      if (!reflection.value.trim()) throw Error('Write a note or erase it and its cards in Mentor.');
       d.notes??={};
       d.notes[c.topic]=reflection.value.trim().slice(0,800);
     })));

@@ -53,6 +53,8 @@ export function summary(s,day,now) {
     moved:(s.moves??[]).filter(m=>inside(civil(m.at,s.zone).day) && m.accepted).length,
     declined:(s.moves??[]).filter(m=>inside(civil(m.at,s.zone).day) && !m.accepted).length,
     correct:attempts.filter(a=>a.correct).length, n:attempts.length, predicted:predicted.length,
+    predictedMean:predicted.length ? Math.round(predicted.reduce((n,a)=>n+a.probability,0)/predicted.length) : null,
+    scoredMean:predicted.length ? Math.round(predicted.filter(a=>a.correct).length*100/predicted.length) : null,
     confidentMiss:predicted.filter(a=>a.probability>=80 && !a.correct).length,
     due:cases.length+open.length, waiting:open.length, met:independent.filter(x=>x.result==='met').length,
     revise:independent.filter(x=>x.result==='revise').length,
@@ -85,12 +87,14 @@ export function archive(s) {
   const {archives,...old}=s;
   // Archive accepted practice history, never a personal rating or free-form notes.
   delete old.notes;
+  delete old.cards;
   delete old.ratings;
   const history=[...(archives??[]),old];
   // Preserve preferences. Explicitly clear plan-scoped records and drop all consent.
   delete s.setup;
   delete s.baseline;
   delete s.notes;
+  delete s.cards;
   delete s.projects;
   delete s.model;
   delete s.surprises;
@@ -112,6 +116,10 @@ export function weekly(s,now,day,save) {
     h('progress',{value:w.onTime,max:Math.max(1,w.original),'aria-label':'Blocks completed on their original day'}),
     p('Recovery choices · '+w.moved+' accepted, '+w.declined+' declined.'),
     p('First unaided recall · '+w.correct+' correct in '+w.n+' attempts. '+w.confidentMiss+' confident misses from '+w.predicted+' predictions.'),
+    w.predicted>0 && h('details',{},h('summary',{},'Confidence replay · '+w.predicted+' first attempts'),
+      p('Average prediction '+w.predictedMean+'% · observed accuracy '+w.scoredMean+'% on those same answers. A small sample can be misleading.'),
+      (s.drills??[]).filter(a=>a.independent && !a.disputed && a.day>=w.since && a.day<=day && a.probability!==null)
+        .map(a=>p(a.day+' · '+topic(a.id).title+' · '+a.probability+'% predicted · '+(a.correct?'Correct':'Missed')+' · '+topic(a.id).items[a.variant][4]))),
     s.plan.order.map(o=>{
       const cases=(s.drills??[]).filter(a=>a.id===o.id && a.independent && !a.disputed && a.day>=w.since && a.day<=day);
       const n=cases.filter(a=>a.correct).length;
@@ -130,7 +138,7 @@ export function weekly(s,now,day,save) {
         x.eligible?'Finish your session first':'Available '+civil(x.due,s.zone).day+' '+civil(x.due,s.zone).time+' '+s.zone))),
     section(title('Evidence portfolio'),p(s.plan.goal),!work(s).length && p('Your submitted practical work will appear here.'),entries(work(s)),past),
     h('details',{},h('summary',{},'Start another subject or plan'),
-      p('Archive this plan and its evidence. This removes its personal notes and check-in. You can view archived commitments and practical results here.'),
+      p('Archive this plan and its evidence. This removes its personal notes, recall cards and check-in. You can view archived commitments and practical results here.'),
       field('Type ARCHIVE to continue',confirmation),
       btn('Archive and choose again',()=>save(d=>{
         if (confirmation.value!=='ARCHIVE') throw Error('Type ARCHIVE first.');

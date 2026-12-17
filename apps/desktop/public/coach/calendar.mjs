@@ -13,6 +13,9 @@ export function scheduled(s,id) {
 }
 export function ledger(s) {
   const totals=new Map();
+  const dates=new Map();
+  for (const move of s.moves??[]) if (move.accepted) dates.set(move.id,move.to);
+  const skips=new Set(s.skips);
   for (const x of s.sessions) {
     const info=totals.get(x.task)??{ done:0, last:null };
     info.done+=x.actual;
@@ -20,26 +23,32 @@ export function ledger(s) {
     totals.set(x.task,info);
   }
   return s.plan.tasks.map(task=>{
-    const date=scheduled(s,task.id);
+    const date=dates.get(task.id)??task.id;
     const {done,last}=totals.get(task.id)??{done:0,last:null};
     const remaining=task.minutes-done;
     const status=remaining===0 ? last<=task.id?'Original day':last<=date?'Recovered':'Late' :
-      s.skips?.includes(task.id)?'Skipped':done>0?'Partial':'Unconfirmed';
+      skips.has(task.id)?'Skipped':done>0?'Partial':'Unconfirmed';
     return {...task,date,done,last,remaining,status};
   });
 }
-export function expired(s,task,now) {
-  const t=civil(now,s.zone);
+export function expired(s,task,now,t=civil(now,s.zone)) {
   return task.date<t.day || (task.date===t.day && t.time>=endTime(s.plan));
 }
-export function propose(s,id,now) {
-  const tasks=ledger(s), x=tasks.find(y=>y.id===id);
-  if (!x || s.current || !expired(s,x,now) || x.remaining<5 || x.status==='Skipped') return null;
-  const clock=civil(now,s.zone);
-  const to=s.plan.reserve.find(day=>day>x.date && (day>clock.day ||
-    day===clock.day && clock.time<s.plan.time) && !s.blocked?.includes(day) && !tasks.some(y=>y.date===day));
+function freeReserve(s,tasks,clock) {
+  const occupied=new Set([...(s.blocked??[]),...tasks.map(row=>row.date)]);
+  return s.plan.reserve.find(day=>(day>clock.day ||
+    day===clock.day && clock.time<s.plan.time) && !occupied.has(day));
+}
+function offerFor(s,x,to) {
+  if (!x || s.current || x.remaining<5 || x.status==='Skipped') return null;
   if (!to) return null;
-  return { id, from:x.date, to, minutes:x.remaining, version:s.moves?.length??0 };
+  return { id:x.id, from:x.date, to, minutes:x.remaining, version:s.moves?.length??0 };
+}
+export function propose(s,id,now) {
+  const rows=ledger(s),clock=civil(now,s.zone);
+  const task=rows.find(x=>x.id===id);
+  if (!task || !expired(s,task,now,clock)) return null;
+  return offerFor(s,task,freeReserve(s,rows,clock));
 }
 export function decide(s,offer,now,accepted) {
   if (!offer || JSON.stringify(propose(s,offer.id,now))!==JSON.stringify(offer))
@@ -57,7 +66,7 @@ export function reconcile(s,id,actual,now) {
 }
 export function accountability(s,now,go) {
   const clock=civil(now,s.zone), rows=ledger(s);
-  const late=rows.filter(x=>x.remaining>0 && x.status!=='Skipped' && expired(s,x,now));
+  const late=rows.filter(x=>x.remaining>0 && x.status!=='Skipped' && expired(s,x,now,clock));
   const today=rows.find(x=>x.date===clock.day && x.remaining>0 && x.status!=='Skipped');
   const approaching=today && clock.time>=s.plan.time && clock.time<endTime(s.plan);
   if (!late.length && !approaching) return null;
@@ -74,12 +83,15 @@ export function calendar(s,now,day,save,go) {
   const desired=day<first?first:day>=end?plus(end,-1):day;
   offset=offset && offset>=first && offset<end ? offset : desired;
   const jump = date=>{offset=date;go('Calendar');};
-  const due=rows.filter(x=>x.remaining && x.status!=='Skipped' && expired(s,x,now));
+  const clock=civil(now,s.zone);
+  const due=rows.filter(x=>x.remaining && x.status!=='Skipped' && expired(s,x,now,clock));
+  const available=freeReserve(s,rows,clock);
+  const decisions=new Map((s.moves??[]).map(m=>[m.id,m]));
   function recover(x) {
-    const offer=propose(s,x.id,now);
+    const offer=offerFor(s,x,available);
     const minutes=input('number','',{min:1,max:x.remaining});
-    const receipt=(s.moves??[]).filter(m=>m.id===x.id).at(-1);
-    return h('details',{},h('summary',{},x.date+' · '+topic(x.topic).title+' · '+x.remaining+' min open'),
+    const receipt=decisions.get(x.id);
+    return h('details',{'aria-labelledby':'past-'+x.id},h('summary',{id:'past-'+x.id},x.date+' · '+topic(x.topic).title+' · '+x.remaining+' min open'),
       p('Original '+x.id+' · current '+x.date+' · '+x.done+' min recorded.'),
       s.current ? p('Reconcile the open study session first.') :
         [field('Minutes studied elsewhere on '+x.date,minutes),
@@ -100,7 +112,7 @@ export function calendar(s,now,day,save,go) {
     const blocked=s.blocked?.includes(date);
     const reserve=base.reserve.includes(date);
     const original=rows.find(x=>x.id===date);
-    week.push(section(h('small',{},date+(date===day?' · TODAY':'')),
+    week.push(h('section',{'aria-labelledby':'slot-'+date},h('small',{id:'slot-'+date},date+(date===day?' · TODAY':'')),
       task ? [title(topic(task.topic).title),
         p('Original '+task.id+' · '+base.time+' · '+task.done+'/'+task.minutes+' min · '+task.status),
         task.status==='Skipped' && btn('Reopen balance',()=>save(d=>{d.skips=d.skips.filter(id=>id!==task.id);}))]

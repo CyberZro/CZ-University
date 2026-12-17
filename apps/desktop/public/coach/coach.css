@@ -179,7 +179,7 @@ textarea { min-height: 7.5rem; resize: vertical }
 button {
   cursor: pointer;
   background: #212226;
-  border-color: #5d5e65;
+  border-color: #727378;
   font-size: .94rem;
   font-weight: 620;
   overflow-wrap: anywhere;
@@ -209,7 +209,7 @@ nav button[aria-current=page] {
   color: var(--gold);
   box-shadow: inset 0 -2px var(--gold);
 }
-nav button:last-child { margin-inline-start: auto; border-color: #5d5e65; color: var(--ink) }
+nav button:last-child { margin-inline-start: auto; border-color: #727378; color: var(--ink) }
 progress {
   display: block;
   width: 100%;
@@ -223,7 +223,7 @@ progress {
 progress::-webkit-progress-bar { background: #38393e }
 progress::-webkit-progress-value { background: var(--gold) }
 progress::-moz-progress-bar { background: var(--gold) }
-#error:empty { display: none }
+#error:empty { height: 0; margin-block: 0; padding: 0 }
 #error:not(:empty) {
   position: sticky;
   z-index: 2;
