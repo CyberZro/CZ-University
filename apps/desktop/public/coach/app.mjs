@@ -9,6 +9,7 @@ import { topic } from './bank.mjs';
 import { draw, quizView, queue } from './practice.mjs';
 import * as ui from './ui.mjs';
 import { calendar, ledger, accountability } from './calendar.mjs';
+import { tutor } from './mentor.mjs';
 const app = document.getElementById('app');
 const error = document.getElementById('error');
 let state, record, keys, busy = false, page = 'Today';
@@ -85,7 +86,7 @@ function classroom(s, now, day) {
     if (s.quiz) return quizView(s,now,save,ui);
     const actual = input('number','',{min:0,max:c.minutes});
     const r = ratings();
-    return [section(title(topic(c.topic).title),p(topic(c.topic).lesson),p(topic(c.topic).hint),
+    return [section(title(topic(c.topic).title),p(topic(c.topic).lesson),p(topic(c.topic).hint),btn('Explain this with Mentor',()=>go('Mentor')),
       p('Opened ' + c.day + ' · ' + c.minutes + ' min planned. Reconcile any breaks or restarts yourself.')),
       quizView(s,now,save,ui),
       section(title('Close this session'),field('Minutes actually studied · enter 0 to cancel',actual),r.view,
@@ -126,7 +127,7 @@ function history(s,now,day) {
 function go(dest) {
   page = dest;
   const now = Date.now(), day = civil(now,state.zone).day;
-  const pages = { Today:classroom, Review:history, Calendar:calendar, Privacy:privacy };
+  const pages = { Today:classroom, Review:history, Calendar:calendar, Mentor:tutor, Privacy:privacy };
   const nav = h('nav',{'aria-label':'Personal study'},Object.keys(pages).map(k=>
     h('button',{click:()=>go(k),'aria-current':k===page?'page':null},k)),btn('Lock',lock));
   display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day,save,go));
