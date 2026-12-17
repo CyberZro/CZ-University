@@ -13,7 +13,11 @@ export function queue(s,day) {
     const reason = !last ? o.move : priority===-2 ? 'Confident miss' :
       priority===-1 ? 'Try a repair' : 'Spaced recall';
     return [{id:o.id,due,priority,reason,ready:due<=day}];
-  }).sort((a,b)=>a.due.localeCompare(b.due)||a.priority-b.priority);
+  }).sort((a,b)=>{
+    // Repair a confident error first, but let any week-old backlog take precedence.
+    const urgent=x=>x.ready && x.due<=plus(day,-7) ? 0 : x.ready && x.priority===-2 ? 1 : 2;
+    return urgent(a)-urgent(b)||a.due.localeCompare(b.due)||a.priority-b.priority;
+  });
 }
 export function budget(s,day) {
   const c = s.current;

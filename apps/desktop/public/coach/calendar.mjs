@@ -1,4 +1,5 @@
 import { plus, civil } from './core.mjs';
+import { downloadCalendar } from './schedule.mjs';
 import { topic } from './bank.mjs';
 import { h,p,section,title,btn,row,field,input } from './ui.mjs';
 
@@ -106,11 +107,18 @@ export function calendar(s,now,day,save,go) {
         : original ? p('Originally '+topic(original.topic).title+' · moved to '+original.date) :
           reserve ? [p(blocked?'Unavailable':'Recovery reserve · '+base.time),date>=day && btn(blocked?'Release reserve':'Mark unavailable',()=>save(d=>{
             d.blocked=blocked ? d.blocked.filter(v=>v!==date) : [...(d.blocked??[]),date];
-          }))] : p('Protected rest')));
+          }))] : p(base.exclusions?.includes(date)?'Course conflict':'Protected rest')));
   }
   return [section(title(base.goal),p(first+' through '+plus(end,-1)+' · '+base.time+'–'+endTime(base)+' '+base.zone),
     p(rows.filter(x=>x.remaining===0).length+' of '+rows.length+' original blocks complete · '+due.length+' need confirmation.'),
-    p('Only your personal calendar is checked. Mark conflicts with other commitments here.'),
+    p(base.connected?'Course calendar conflicts are checked before starting or moving a block.':'Mark conflicts with other commitments here.'),
+    h('details',{},h('summary',{},'Export future study windows'),
+      p('This file contains your upcoming times only. Importing it into another calendar may share your schedule. Changes will not sync.'),
+      btn('Download calendar file',event=>{
+        try { downloadCalendar(base,rows,Date.now()); }
+        catch (e) { event.currentTarget.getRootNode().getElementById('error').textContent=e.message; }
+      })),
+
     row(offset>first && btn('Previous 7 days',()=>jump(plus(offset,-7)<first?first:plus(offset,-7))),
       btn('Current window',()=>jump(desired)),plus(offset,7)<end && btn('Next 7 days',()=>jump(plus(offset,7))))),
     due.length>0 && section(title('Reconcile a past window'),due.map(recover)),

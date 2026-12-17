@@ -2,6 +2,7 @@ import { blank, begin, checkOut, clean, civil, finish, recommend } from './core.
 import { vault, derive, decode, seal } from './vault.mjs';
 import { h, p, section, field, input, title, btn, ratings } from './ui.mjs';
 
+import { guard } from './schedule.mjs';
 import { setup } from './setup.mjs';
 import { todayTask } from './plan.mjs';
 import { topic } from './bank.mjs';
@@ -12,26 +13,36 @@ import { calendar, ledger, accountability } from './calendar.mjs';
 import { tutor } from './mentor.mjs';
 import { weekly } from './weekly.mjs';
 import { focus, blockGuide, entry } from './focus.mjs';
-const app = globalThis.document.getElementById('app');
-const error = globalThis.document.getElementById('error');
+export function mountCoach(root, readCalendar=null) {
+const app = root.getElementById('app');
+const error = root.getElementById('error');
+const lifetime = new AbortController();
+const listener = {signal:lifetime.signal};
 let state, record, keys, busy = false, page = 'Today';
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 let leaving = false;
 function conceal() {
   leaving = true;
+  lifetime.abort();
   state = keys = record = undefined;
   app.replaceChildren();
   error.textContent = '';
 }
 function lock() { conceal(); globalThis.location.reload(); }
-globalThis.addEventListener('pagehide',conceal);
-globalThis.addEventListener('pageshow',event=>{ if (event.persisted) lock(); });
+globalThis.addEventListener('pagehide',event=>{
+  if (event.persisted) {
+    app.replaceChildren();
+    state=keys=record=undefined;
+    leaving=true;
+  } else conceal();
+},listener);
+globalThis.addEventListener('pageshow',event=>{ if (event.persisted) lock(); },listener);
 globalThis.document.addEventListener('visibilitychange',()=>{
   if (globalThis.document.hidden || !state || leaving || busy) return;
   if (state.ratings && Date.now()-state.ratings.at>48*3600000) {
     save(clean);
   }
-});
+},listener);
 
 function display(...views) {
   if (leaving) return;
@@ -57,7 +68,9 @@ function save(change, dest = page) {
     const draft = structuredClone(state);
     const now=Date.now();
     if (change !== clean) clean(draft,now);
-    change(draft,now);
+    await change(draft,now);
+    await guard(state,draft,readCalendar);
+    if (leaving) return;
     await commit(draft);
     go(dest);
   });
@@ -86,6 +99,8 @@ function privacy(s) {
   const check = input('text','',{autocomplete:'off'});
   return [section(title('In-app accountability'),p('Show reminders when opening Today. No notifications leave the app.'),
     btn(s.muted?'Show reminders':'Mute reminders',()=>save(d=>{d.muted=!d.muted;}))),
+    s.plan?.connected && section(title('Course calendar'),p('Course event times are checked before starting or moving a block. Disconnecting leaves existing dates unchanged.'),
+      btn('Disconnect calendar checks',()=>save(d=>{ d.plan.connected=false; }))),
     section(title('Optional cases'),p('One offer at the start of an opted-in block. Maximum two per day, from 08:00 to 20:00. The clock follows '+s.zone+'.'),
     btn(s.surprises?'Mute surprises':'Allow surprise checks',()=>save(d=>{d.surprises=!d.surprises;})),
     btn(s.protected?'End protected time':'Protect an exam or a break',()=>save(d=>{d.protected=!d.protected;}))),
@@ -99,7 +114,7 @@ function privacy(s) {
       })))];
 }
 function classroom(s, now, day) {
-  if (!s.plan) return setup(s,now,day,save);
+  if (!s.plan) return setup(s,now,day,save,readCalendar);
   const c = s.current;
   if (c) {
     if (s.quiz) return quizView(s,now,save,ui);
@@ -163,3 +178,6 @@ function go(dest) {
   display(nav,h('h1',{},!state.plan && page==='Today' ? 'Build your plan' : page),pages[page](state,now,day,save,go));
 }
 run(async()=>{ record = await vault(); unlock(); });
+return conceal;
+}
+if (globalThis.document.getElementById('app')) mountCoach(globalThis.document);

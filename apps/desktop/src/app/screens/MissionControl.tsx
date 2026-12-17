@@ -189,7 +189,7 @@ export function MissionControl() {
   return (
     <div className="stack">
       <PageHead title="Mission Control" lede="What is planned today, what has been credited, and what waits for you." />
-      <a href="./coach/index.html" className="button-link">Open private study coach</a>
+      <Link to="/study" className="button-link">Open private study coach</Link>
       {today.error !== null ? <ErrorDisplay error={today.error} onRetry={today.reload} /> : null}
       {sessions.error !== null ? <ErrorDisplay error={sessions.error} onRetry={sessions.reload} /> : null}
       {calendar.error !== null ? <ErrorDisplay error={calendar.error} onRetry={calendar.reload} /> : null}

@@ -11,7 +11,7 @@ it('opens personal study from Mission Control without replacing formal course co
   renderWithIpc(<MissionControl />);
   await screen.findByText('Distinguish authentication/authorization');
   const link = screen.getByRole('link', { name: 'Open private study coach' });
-  expect(link).toHaveAttribute('href', './coach/index.html');
+  expect(link).toHaveAttribute('href', '/study');
   expect(screen.getByText('Credited today')).toBeInTheDocument();
 });
 

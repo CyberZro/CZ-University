@@ -36,9 +36,9 @@ export function build(options,answers) {
   const order = placement(track,answers);
   const dates = [];
   for (let day=start;day<end;day=plus(day,1)) {
-    if (weekdays.includes(new Date(day+'T12:00Z').getUTCDay())) dates.push(day);
+    if (!options.exclusions?.includes(day) && weekdays.includes(new Date(day+'T12:00Z').getUTCDay())) dates.push(day);
   }
-  if (!dates.length) throw Error('Select at least one available weekday.');
+  if (!dates.length) throw Error('No available days. Check weekdays, conflicts and time.');
   const reserve = [], tasks = [];
   // Reserve whole windows to leave room for consent-based recovery.
   for (const [i,day] of dates.entries()) {
