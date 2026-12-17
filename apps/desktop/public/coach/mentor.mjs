@@ -8,13 +8,34 @@ const ignore = new Set(('the a an of and or on under from do does for is are i i
 function words(text) {
   return (text.toLowerCase().match(/[a-z0-9]+/g)??[]).filter(x=>x.length>1 && !ignore.has(x));
 }
+// Human-edited search vocabulary. These are topical terms, never item text or answers.
+const terms={
+  evidence:'logs log record observation inference event sign-in attribution evidence conclusions facts timestamp',
+  identity:'ownership operator account session employee person kiosk shared attribution',
+  authority:'authorization authorized allowed permission permissions erase delete deletion consent inspect scope approved mailbox',
+  reasoning:'hypotheses alternatives failure distinguish collection telemetry outage sensors traffic',
+  rates:'percentage denominator frequency proportions volumes rejection rates comparable',
+  center:'average median mean typical outlier outliers skew distribution middle extreme invoice',
+  sampling:'sampling exclusion survey poll volunteers workers population represent bias',
+  uncertainty:'margin confidence threshold interval estimate uncertainty range',
+  aisplit:'validation training reserve evaluation leakage dataset classifier tickets thread',
+  aimetrics:'precision recall detector classification false positives negatives overlooked sensitivity duplicates fraud',
+  aiground:'claims citation passage unsupported references source support trust grounded',
+  aidrift:'drift inputs mix segments performance changes captions discussions populations',
+  sysqueue:'queue bottleneck throughput pipeline backlog arrivals capacity delay',
+  sysretry:'idempotent retry resubmit retries timeout request repeated duplicate connection retransmit',
+  sysbudget:'reliability budget uploads failure failed attempts error objective tolerance',
+  sysrestore:'restore restoration rto rpo recovery backup outage archive recover rehearse'
+};
+const distinctive=new Set(('authorization idempotent resubmit precision throughput rpo rto median outlier outliers '+
+  'denominator hypotheses telemetry backlog validation citation sampling drift retries').split(' '));
 // On-device multinomial naive Bayes. Each lesson is a class. Only public teaching
 // snippets and short, learner-selected excerpts supply features. Do not use item keys.
 export function infer(sources,question) {
   const query = [...new Set(words(question.slice(0,400)))];
   const vocabulary = new Set();
   const model = sources.map(({id,text})=>{
-    const freq = new Map(), tokens = words(text);
+    const freq = new Map(), tokens = words(text+' '+(terms[id]??''));
     for (const term of tokens) {
       vocabulary.add(term);
       freq.set(term,(freq.get(term)??0)+1);
@@ -27,7 +48,11 @@ export function infer(sources,question) {
     score:known.reduce((v,term)=>v+Math.log(((freq.get(term)??0)+1)/(n+vocabulary.size)),0)}))
     .filter(x=>x.hits.length).sort((a,b)=>b.score-a.score);
   if (!scores.length || (scores.length>1 && scores[0].score-scores[1].score<0.08)) return null;
-  return { id:scores[0].id };
+  const best=scores[0];
+  // A single generic word is poor evidence for a long question. Preserve
+  // deliberate one-word lookups, including terms from an opted-in note.
+  if (query.length>1 && best.hits.length===1 && !distinctive.has(best.hits[0])) return null;
+  return { id:best.id };
 }
 export function teachingSet(s,selected) {
   return s.plan.order.map(({id})=>{
@@ -72,8 +97,12 @@ export function tutor(s,now,day,save) {
       previewNote(text),
       btn('Save this note',()=>save(d=>{
         d.notes??={};
+        if (!text.value.trim()) throw Error('Write a note or use the erase action.');
         d.notes[id]=text.value.trim().slice(0,800);
-      })),s.notes?.[id] && btn('Erase note',()=>save(d=>{d.notes=Object.fromEntries(Object.entries(d.notes).filter(([key])=>key!==id));})));
+      })),s.notes?.[id] && btn(s.cards?.some(c=>c.id===id)?'Erase note and its cards':'Erase note',()=>save(d=>{
+        d.notes=Object.fromEntries(Object.entries(d.notes).filter(([key])=>key!==id));
+        if (d.cards) d.cards=d.cards.filter(c=>c.id!==id);
+      })));
   });
   function show() {
     const selected=boxes.filter(x=>x.box.checked).map(x=>x.id);

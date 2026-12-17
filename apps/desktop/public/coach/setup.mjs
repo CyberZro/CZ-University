@@ -51,7 +51,7 @@ export function setup(s,now,day,save,readCalendar) {
     const [id,i] = jobs[index], item = topic(id).items[i];
     const choose = v => save(d=>{ d.setup.answers[id+i] = v; });
     return section(h('small',{},'KNOWLEDGE   /   '+(index+1)+' OF 12'),h('progress',{value:index,max:12,'aria-label':'Placement progress'}),
-      title(item[0]),shuffle([0,1,2],seed+index*7919).map(j=>h('div',{},btn(item[j+1],()=>choose(j)))),
+      h('h2',{'data-step':true},item[0]),shuffle([0,1,2],seed+index*7919).map(j=>h('div',{},btn(item[j+1],()=>choose(j)))),
       row(btn('I’m unsure',()=>choose(-1)),btn('Skip',()=>choose(null))),p('Your progress saves with each choice. Four optional check-ins follow.'),edit);
   }
   const plan = build(options,answers), r = ratings();

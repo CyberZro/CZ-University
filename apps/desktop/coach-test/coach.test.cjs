@@ -234,13 +234,13 @@ test('daily workload distinguishes the four check-ins and ignores long gaps and 
   }
 });
 test('compare-and-swap rejects stale, missing and independently reset vault records',async()=>{
-  const v=await lib('vault'), a={rev:1,salt:[1],iv:[2]};
+  const v=await lib('vault'), a={rev:1,salt:new Uint8Array(16),iv:new Uint8Array(12),bytes:new ArrayBuffer(16)};
   assert.equal(v.matches(undefined,undefined),true);
   assert.equal(v.matches(a,undefined),false);
   assert.equal(v.matches(undefined,a),false);
   assert.equal(v.matches(a,structuredClone(a)),true);
   assert.equal(v.matches(a,{...a,rev:2}),false);
-  assert.equal(v.matches(a,{...a,salt:[2]}),false);
+  assert.equal(v.matches(a,{...a,salt:new Uint8Array(16).fill(2)}),false);
 });
 
 test('a canceled block cannot erase yesterday’s check-in or create progress',async()=>{

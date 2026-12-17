@@ -116,8 +116,10 @@ export function generativePanel(lesson) {
     observer.observe(panel.getRootNode(),{subtree:true,childList:true});
     if (panel.getRootNode() !== globalThis.document) observer.observe(globalThis.document,{subtree:true,childList:true});
     globalThis.addEventListener('pagehide',stop,{once:true});
-    teach.disabled = challenge.disabled = true;
+    const origin=action==='teach'?teach:challenge;
     cancel.hidden = false;
+    cancel.focus();
+    teach.disabled = challenge.disabled = true;
     output.replaceChildren(p('Checking for an installed model…'));
     try {
       const result = await generate(source,action,{optIn:true,signal});
@@ -130,6 +132,7 @@ export function generativePanel(lesson) {
       globalThis.removeEventListener('pagehide',stop);
       active = null;
       teach.disabled = challenge.disabled = false;
+      if (cancel.getRootNode().activeElement===cancel) origin.focus();
       cancel.hidden = true;
     }
   }

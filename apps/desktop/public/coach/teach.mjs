@@ -6,7 +6,7 @@ export function teachBack(lesson,seed) {
   const order=shuffle([0,1,2],seed);
   let index=0;
   const surface=h('div',{'aria-live':'polite'});
-  function next() {
+  function next(focus=false) {
     const item=lesson.items[order[index]];
     const answer=h('textarea',{maxlength:600});
     const result=h('div',{'aria-live':'polite'});
@@ -19,17 +19,19 @@ export function teachBack(lesson,seed) {
       result.replaceChildren(p('Compare with the lesson · '+item[1]+'. '+item[4]),
         p('Student asks · What would you have to change to make my first answer reasonable?'),
         p('Source · Placement practice / '+lesson.id+' / '+(order[index]+1)),
-        btn(index===2?'Try the first case again':'Swap roles again',()=>{index=(index+1)%3;next();}));
+        btn(index===2?'Try the first case again':'Swap roles again',()=>{index=(index+1)%3;next(true);}));
     };
     surface.replaceChildren(h('small',{},'YOU TEACH  /  '+(index+1)+' OF 3'),p(item[0]),
       p('Student’s mistaken answer · '+misconception),field('Explain what the student missed',answer),
       btn('Compare my correction',reveal),result);
+    if (focus) answer.focus();
   }
   next();
   return h('details',{},h('summary',{},'Teach the student'),surface);
 }
 export function rehearsal(s) {
   const output=h('div',{'aria-live':'polite'});
+  const start=btn('Start rehearsal',run);
   function run() {
     const prompts=shuffle(s.plan.order,Date.now()).map(({id},i)=>{
       const item=topic(id).items[(i+new Date().getUTCDate())%3];
@@ -44,10 +46,14 @@ export function rehearsal(s) {
         return;
       }
       output.replaceChildren(...prompts.map(({item,response})=>section(title(item[0]),
-        p('Your answer · '+response.value),p(item[1]+'. '+item[4]))),btn('Clear rehearsal',()=>output.replaceChildren()));
+        p('Your answer · '+response.value),p(item[1]+'. '+item[4]))),btn('Clear rehearsal',()=>{output.replaceChildren();start.focus();}));
+      const heading=output.querySelector('h2');
+      heading.tabIndex=-1;
+      heading.focus();
     }),feedback);
+    prompts[0].response.focus();
   }
-  return h('details',{},h('summary',{},'Practice exam · four short answers'),btn('Start rehearsal',run),output);
+  return h('details',{},h('summary',{},'Practice exam · four short answers'),start,output);
 }
 export async function readNote(file) {
   if (!file || !/\.(txt|md)$/i.test(file.name) || file.size>8192) throw Error('Choose a text or Markdown file up to 8 KB.');
@@ -67,7 +73,7 @@ export function previewNote(target) {
       try {
         const text=await readNote(file.files?.[0]);
         preview.replaceChildren(p('Unverified excerpt'),p(text),
-          btn('Use in note',()=>{target.value=text;preview.replaceChildren();status.replaceChildren(p('Review and save this note to keep it.'));}));
+          btn('Use in note',()=>{target.value=text;preview.replaceChildren();target.focus();status.replaceChildren(p('Review and save this note to keep it.'));}));
       } catch (error) { status.replaceChildren(p(error.message)); }
     }),status,preview);
 }

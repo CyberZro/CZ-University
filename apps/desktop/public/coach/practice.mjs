@@ -1,6 +1,6 @@
 import { plus, civil } from './core.mjs';
 import { topic, shuffle } from './bank.mjs';
-const spacing = [1,3,7,21,60];
+export const spacing = Object.freeze([1,3,7,21,60]);
 const log = s => s.drills ?? [];
 export function queue(s,day) {
   return s.plan.order.flatMap(o=>{
@@ -19,13 +19,19 @@ export function queue(s,day) {
     return urgent(a)-urgent(b)||a.due.localeCompare(b.due)||a.priority-b.priority;
   });
 }
+export function remainingReviews(s,day) {
+  let used=0;
+  for (const plan of [s,...(s.archives??[])]) {
+    for (const x of plan.draws??[]) if (x.day===day && x.started) used++;
+  }
+  return Math.max(0,15-3*used);
+}
 export function budget(s,day) {
   const c = s.current;
   if (!c || c.day!==day) return 0;
   const spent = (s.draws??[]).filter(x=>x.day===day && x.started);
-  const earlier = (s.archives??[]).reduce((n,a)=>n+(a.draws??[]).filter(x=>x.day===day && x.started).length,0);
   const room = c.minutes - 5 - 3*spent.filter(x=>x.session===c.id).length;
-  return Math.max(0,3*Math.floor(Math.min(15-3*(spent.length+earlier),room)/3));
+  return Math.max(0,3*Math.floor(Math.min(remainingReviews(s,day),room)/3));
 }
 export function allowed(s,now) {
   const {day,time} = civil(now,s.zone);
@@ -109,7 +115,7 @@ export function quizView(s,now,save,ui) {
       btn('Continue',()=>save(d=>{d.quiz=null;}),true));
   }
   const confidence = select([['','Unsure'],[25,'25%'],[50,'50%'],[80,'80%'],[95,'95%']],'');
-  return section(h('small',{},q.reason+' · '+(q.repeat?'Repeat':'Fresh case')),title(item[0]),
+  return section(h('small',{},q.reason+' · '+(q.repeat?'Repeat':'Fresh case')),h('h2',{'data-step':true},item[0]),
     field('Chance you are correct · optional',confidence),
     shuffle([0,1,2],q.seed).map(i=>h('div',{},btn(item[i+1],()=>save((d,n)=>answer(d,n,i,confidence.value?Number(confidence.value):null))))),
     row(q.hint ? p(t.hint) : btn('Show hint',()=>save(d=>{live(d).hint=true;})),stop('Skip without score')));

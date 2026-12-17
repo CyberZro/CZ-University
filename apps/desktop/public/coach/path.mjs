@@ -22,7 +22,8 @@ export function milestone(s,day) {
   const steps=milestones(s.plan);
   return steps.find(m=>day<=m.by)??steps.at(-1);
 }
-export function dashboard(s,day) {
+export function dashboard(s,day,go) {
+  const cards=s.cards?.filter(c=>c.due<=day).length??0;
   const rows=ledger(s);
   const done=rows.filter(x=>!x.remaining).length;
   const due=queue(s,day).filter(x=>x.ready);
@@ -32,6 +33,7 @@ export function dashboard(s,day) {
     title(s.plan.goal),
     h('progress',{value:done,max:rows.length,'aria-label':'Completed blocks'}),
     h('div',{class:'metrics'},metric('Blocks',done+' / '+rows.length),metric('Due',due.length),metric('Minutes',rows.reduce((n,r)=>n+r.done,0))),
+    cards>0 && btn('Review personal cards · '+cards,()=>go('Review')),
     h('small',{},'Checkpoint · '+stage.by),p(stage.action),
     h('details',{},h('summary',{},'Why today?'),
       p('Your starting answers set the topic order. Due dates and missed cases steer recall. Recent check-ins can reduce the suggested time.'),

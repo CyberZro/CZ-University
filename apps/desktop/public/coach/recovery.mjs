@@ -1,6 +1,9 @@
 // BEGIN recovery.mjs
 import { derive, decode, seal } from './vault.mjs';
 import { civil, plus } from './core.mjs';
+import { spacing } from './practice.mjs';
+import { validCards } from './cards.mjs';
+import { opportunities } from './weekly.mjs';
 import { build } from './plan.mjs';
 import { topic, tracks } from './bank.mjs';
 import { challenges } from './library.mjs';
@@ -81,6 +84,9 @@ function validateLog(s, ids) {
       scheduled.set(m.id,m.to);
     }
   }
+  check(!s.blocked.some(id=>occupied.has(id)));
+  check(!s.current || !s.skips.includes(s.current.task));
+  check(new Set(s.skips).size===s.skips.length && new Set(s.blocked).size===s.blocked.length);
   const spent = new Map();
   const sessions = list(s.sessions);
   const blocks = s.current === null ? sessions : [...sessions,s.current];
@@ -93,6 +99,7 @@ function validateLog(s, ids) {
     check(task && b.id === i+1 && task.topic === b.topic && day(b.day) &&
       integer(b.minutes,b.external ? 1 : 5,task.minutes-done) &&
       (b.external === true ? b.opened === undefined : integer(b.opened)) && flag(b.external));
+    if (open) check(b.day===(scheduled.get(b.task)??b.task));
     if (!open) {
       check(integer(b.actual,0,b.minutes) && integer(b.closed) && day(b.completedOn));
       spent.set(b.task,done+b.actual);
@@ -102,6 +109,8 @@ function validateLog(s, ids) {
   const drills = list(s.drills);
   const drawFields = ['session','id','variant','seed','optional','day','at','reason','repeat','started','hint','version','answered','deferred'];
   let answered = 0;
+  const daily=new Map(), perSession=new Map(), offered=new Set();
+  const progress=new Map();
   for (const q of draws) {
     fields(q,drawFields);
     check(ids.includes(q.id) && integer(q.variant,3,topic(q.id).items.length-1) &&
@@ -109,6 +118,18 @@ function validateLog(s, ids) {
       integer(q.seed) && integer(q.at) && string(q.reason,128) && q.version === 1 &&
       [q.optional,q.repeat,q.started,q.hint].every(x=>typeof x === 'boolean') &&
       flag(q.answered) && (q.deferred === undefined || string(q.deferred,64)));
+    check(!blocks[q.session-1].external);
+    if (q.optional) {
+      check(!offered.has(q.session));
+      offered.add(q.session);
+    }
+    if (q.started) {
+      const spentToday=(daily.get(q.day)??0)+3;
+      const used=(perSession.get(q.session)??0)+3;
+      check(spentToday<=15 && used<=blocks[q.session-1].minutes-5);
+      daily.set(q.day,spentToday);
+      perSession.set(q.session,used);
+    }
     if (q.answered) {
       const a = drills[answered++];
       fields(a,[...drawFields,'choice','probability','level','correct','answeredAt','independent','due','disputed']);
@@ -116,6 +137,9 @@ function validateLog(s, ids) {
         integer(a.choice,0,2) && a.correct === (a.choice === 0) && a.independent === (!q.hint && !q.repeat) &&
         [null,25,50,80,95].includes(a.probability) && integer(a.level,-1,4) &&
         integer(a.answeredAt) && day(a.due) && flag(a.disputed));
+      const level=a.correct && !q.hint ? Math.min(4,(progress.get(q.id)??-1)+1) : -1;
+      check(a.level===level && a.due===plus(a.day,spacing[Math.max(0,level)]));
+      progress.set(q.id,level);
     }
   }
   check(answered === drills.length);
@@ -125,15 +149,20 @@ function validateLog(s, ids) {
   }
   if (s.challenge != null) check(!s.current && !s.quiz);
   const cases = list(s.portfolio,64);
+  const filedCases=[];
   for (const c of s.challenge == null ? cases : [...cases,s.challenge]) {
     const filed = c !== s.challenge;
     fields(c,['id','next','after','due','eligible','opened','answer','assistance','submitted','result']);
     check(ids.includes(c.id) && integer(c.next,0,challenges[c.id].length-1) && c.eligible === true &&
       integer(c.opened) && integer(c.after) && integer(c.due));
+    const offer=opportunities({...s,portfolio:filedCases},c.opened).find(x=>x.id===c.id);
+    check(offer?.eligible && offer.next===c.next && offer.due===c.due && offer.after===c.after);
+    if (filed) filedCases.push(c);
     check(filed ? ['met','revise','invalid'].includes(c.result) : c.result === undefined);
     if (filed || c.answer !== undefined) {
-      check(string(c.answer,1600) && c.answer.trim().length >= 10 && integer(c.submitted) &&
+      check(string(c.answer,1600) && c.answer.trim().length >= 10 && integer(c.submitted,c.opened) &&
         ['unaided','help','invalid'].includes(c.assistance));
+      if (filed && c.assistance==='invalid') check(c.result==='invalid');
     } else check(c.assistance === undefined && c.submitted === undefined);
   }
 }
@@ -141,7 +170,7 @@ function validateLog(s, ids) {
 const commonFields = ['schema','zone','sessions','current','plan','baseline','projects','moves','skips','blocked',
   'draws','drills','quiz','portfolio','challenge','muted','protected','style','model','surprises'];
 function validate(s, archived = false) {
-  fields(s,archived ? commonFields : [...commonFields,'setup','archives','notes','ratings']);
+  fields(s,archived ? commonFields : [...commonFields,'setup','archives','notes','cards','ratings']);
   check(s.schema === 1 && string(s.zone,128) && [s.muted,s.protected,s.model,s.surprises].every(flag) &&
     (s.style === undefined || ['quiet','supportive','direct'].includes(s.style)));
   civil(0,s.zone);
@@ -157,6 +186,7 @@ function validate(s, archived = false) {
     fields(s.notes,ids);
     check(Object.values(s.notes).every(v=>string(v,800)));
   }
+  if (s.cards !== undefined) check(s.plan && validCards(s.cards,ids.filter(id=>s.notes?.[id]?.trim())));
   if (s.projects !== undefined) {
     check(s.plan);
     fields(s.projects,Array.from({length:8},(_,i)=>String(i)));
@@ -166,6 +196,14 @@ function validate(s, archived = false) {
     }
   }
   validateLog({skips:[],blocked:[],moves:[],draws:[],drills:[],portfolio:[],...s},s.plan ? ids : []);
+}
+
+export function backupStatus(s) {
+  const bytes=new TextEncoder().encode(JSON.stringify({...s,ratings:null})).length+header.length+44;
+  const records=Math.max(...['sessions','drills','moves','draws'].map(k=>s[k]?.length??0));
+  const archives=s.archives?.length??0;
+  return {bytes,maxBytes,records,archives,
+    nearLimit:bytes>=maxBytes*0.8 || records>=16000 || archives>=200};
 }
 
 export async function backupBlob(keys,state) {
@@ -199,7 +237,7 @@ export async function importProfile(file,password) {
     check(data.length === file.size && header.every((b,i)=>b === data[i]));
     const start = header.length;
     const keys = await derive(password,data.slice(start,start+16));
-    const state = await decode(keys,{rev:format,iv:data.subarray(start+16,start+28),bytes:data.subarray(start+28)});
+    const state = await decode(keys,{rev:format,salt:keys.salt,iv:data.subarray(start+16,start+28),bytes:data.subarray(start+28)});
     validate(state);
     // A file cannot grant permission to access a calendar or opt into coaching.
     if (state.plan?.connected) state.plan.connected = false;
